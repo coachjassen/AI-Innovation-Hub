@@ -6,6 +6,7 @@ import {
   SetMeetingInviteesBody,
   SetMeetingInviteeResponseBody,
   SendNextOneOffReminderBody,
+  SendNextInitialInvitationBody,
 } from "@workspace/api-zod";
 import {
   db,
@@ -850,8 +851,8 @@ async function sendMeetingInvitationEmails(
   attendeeIds: number[],
   meetingLink: string,
   applicationUrl: string,
-  options: { forceResend?: boolean } = {},
-): Promise<{ sentCount: number; failures: OneOffInvitationFailure[] }> {
+  options: { forceResend?: boolean; stopOnRateLimit?: boolean } = {},
+): Promise<{ sentCount: number; failures: OneOffInvitationFailure[]; retryAfterSeconds?: number }> {
   const [circle] = await db.select().from(circlesTable).where(eq(circlesTable.id, meeting.circleId));
   const circleName = circle?.name ?? "Kinetics Group Innovation Hub";
   const agendaRows = await db
@@ -925,6 +926,10 @@ async function sendMeetingInvitationEmails(
         .where(eq(meetingInviteesTable.id, recipient.inviteeId));
       sentCount += 1;
     } catch (err) {
+      if (options.stopOnRateLimit && err instanceof GraphRateLimitError) {
+        logger.warn({ meetingId: meeting.id, retryAfterSeconds: err.retryAfterSeconds }, "Graph throttled recurring invitation batch");
+        return { sentCount, failures, retryAfterSeconds: err.retryAfterSeconds };
+      }
       logger.error({ err, meetingId: meeting.id, attendeeId: recipient.attendeeId }, "Failed to send meeting invitation");
       failures.push({ attendeeId: recipient.attendeeId, attendeeName: recipient.name, error: "Email delivery failed" });
     }
@@ -1157,6 +1162,94 @@ router.post("/meetings/:id/one-off-invitations/send", requireAdmin, async (req, 
   }
 });
 
+async function unsentInvitationCandidates(meeting: typeof meetingsTable.$inferSelect, afterAttendeeId = 0, limit?: number) {
+  const query = db.select({ attendeeId: meetingInviteesTable.attendeeId })
+    .from(meetingInviteesTable)
+    .innerJoin(attendeesTable, and(
+      eq(meetingInviteesTable.attendeeId, attendeesTable.id),
+      eq(attendeesTable.circleId, meeting.circleId),
+      ne(attendeesTable.role, "admin"),
+    ))
+    .where(and(
+      eq(meetingInviteesTable.meetingId, meeting.id),
+      isNull(meetingInviteesTable.invitationSentAt),
+      gt(meetingInviteesTable.attendeeId, afterAttendeeId),
+    ))
+    .orderBy(asc(meetingInviteesTable.attendeeId));
+  return limit ? query.limit(limit) : query;
+}
+
+// Recheck eligibility only after the previous request for this meeting has
+// completed; two tabs must not both select the same unsent recipient.
+const meetingSendQueues = new Map<number, Promise<void>>();
+async function serializeMeetingSend(id: number, action: () => Promise<void>): Promise<void> {
+  const previous = meetingSendQueues.get(id) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  meetingSendQueues.set(id, current);
+  await previous;
+  try {
+    await action();
+  } finally {
+    release();
+    if (meetingSendQueues.get(id) === current) meetingSendQueues.delete(id);
+  }
+}
+
+router.post("/meetings/:id/invitations/initial-batch", requireAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid meeting id" }); return; }
+  const [meeting] = await db.select().from(meetingsTable).where(eq(meetingsTable.id, id));
+  if (!meeting) { res.status(404).json({ error: "Meeting not found" }); return; }
+  const circle = await getMeetingCircle(meeting);
+  if (!circle) { res.status(404).json({ error: "Hub not found" }); return; }
+  if (circle.cadence === "one-off" && (!meeting.invitationAttachmentPath || !meeting.invitationAttachmentName || !meeting.invitationAttachmentContentType)) {
+    res.status(400).json({ error: "Upload an invitation file before sending invitations" }); return;
+  }
+  if (!getApplicationUrl(req)) { res.status(503).json({ error: "Public application URL is not configured" }); return; }
+  const eligible = await unsentInvitationCandidates(meeting);
+  res.json({ eligibleCount: eligible.length });
+});
+
+router.post("/meetings/:id/invitations/initial-batch/next", requireAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid meeting id" }); return; }
+  const parsed = SendNextInitialInvitationBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Invalid invitation batch cursor" }); return; }
+  const [meeting] = await db.select().from(meetingsTable).where(eq(meetingsTable.id, id));
+  if (!meeting) { res.status(404).json({ error: "Meeting not found" }); return; }
+  const circle = await getMeetingCircle(meeting);
+  if (!circle) { res.status(404).json({ error: "Hub not found" }); return; }
+  const applicationUrl = getApplicationUrl(req);
+  if (!applicationUrl) { res.status(503).json({ error: "Public application URL is not configured" }); return; }
+  await serializeMeetingSend(id, async () => {
+    const [recipient] = await unsentInvitationCandidates(meeting, parsed.data.afterAttendeeId, 1);
+    if (!recipient) {
+      res.json({ sentCount: 0, failures: [], processed: 0, nextCursor: null, retryAfterSeconds: null });
+      return;
+    }
+    try {
+      const result = circle.cadence === "one-off"
+        ? await sendOneOffInvitationEmails(req, meeting, [recipient.attendeeId], { forceResend: false, stopOnRateLimit: true })
+        : await sendMeetingInvitationEmails(meeting, [recipient.attendeeId], `${applicationUrl}/meetings`, applicationUrl, { stopOnRateLimit: true });
+      if (result.retryAfterSeconds) {
+        res.json({ sentCount: 0, failures: [], processed: 0, nextCursor: parsed.data.afterAttendeeId, retryAfterSeconds: result.retryAfterSeconds });
+      } else {
+        res.json({
+          sentCount: result.sentCount,
+          failures: result.failures,
+          processed: 1,
+          nextCursor: recipient.attendeeId,
+          retryAfterSeconds: null,
+        });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unable to send invitation";
+      res.status(400).json({ error: message });
+    }
+  });
+});
+
 router.post("/meetings/:id/one-off-invitations/remind-nonresponders", requireAdmin, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid meeting id" }); return; }
@@ -1261,34 +1354,35 @@ router.post("/meetings/:id/one-off-invitations/reminder-batch/next", requireAdmi
     res.status(400).json({ error: "Only one-off meetings use this action" }); return;
   }
   const sentBefore = new Date(startedAt.getTime() - REMINDER_COOLDOWN_MS);
-  const [recipient] = await oneOffReminderCandidates(meeting, sentBefore, afterAttendeeId, 1);
-  if (!recipient) {
-    res.json({ sentCount: 0, failures: [], processed: 0, nextCursor: null, retryAfterSeconds: null });
-    return;
-  }
-
-  try {
-    const result = await sendOneOffInvitationEmails(req, meeting, [recipient.attendeeId], {
-      forceResend: true,
-      onlyNonresponders: true,
-      sentBefore,
-      stopOnRateLimit: true,
-    });
-    if (result.retryAfterSeconds) {
-      res.json({ sentCount: 0, failures: [], processed: 0, nextCursor: afterAttendeeId, retryAfterSeconds: result.retryAfterSeconds });
-    } else {
-      res.json({
-        sentCount: result.sentCount,
-        failures: result.failures,
-        processed: result.sentCount + result.failures.length,
-        nextCursor: recipient.attendeeId,
-        retryAfterSeconds: null,
-      });
+  await serializeMeetingSend(id, async () => {
+    const [recipient] = await oneOffReminderCandidates(meeting, sentBefore, afterAttendeeId, 1);
+    if (!recipient) {
+      res.json({ sentCount: 0, failures: [], processed: 0, nextCursor: null, retryAfterSeconds: null });
+      return;
     }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unable to send reminder";
-    res.status(400).json({ error: message });
-  }
+    try {
+      const result = await sendOneOffInvitationEmails(req, meeting, [recipient.attendeeId], {
+        forceResend: true,
+        onlyNonresponders: true,
+        sentBefore,
+        stopOnRateLimit: true,
+      });
+      if (result.retryAfterSeconds) {
+        res.json({ sentCount: 0, failures: [], processed: 0, nextCursor: afterAttendeeId, retryAfterSeconds: result.retryAfterSeconds });
+      } else {
+        res.json({
+          sentCount: result.sentCount,
+          failures: result.failures,
+          processed: result.sentCount + result.failures.length,
+          nextCursor: recipient.attendeeId,
+          retryAfterSeconds: null,
+        });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Unable to send reminder";
+      res.status(400).json({ error: message });
+    }
+  });
 });
 
 router.post("/meetings/:id/one-off-invitations/:attendeeId/resend", requireAdmin, async (req, res): Promise<void> => {

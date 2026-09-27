@@ -11,7 +11,7 @@ vi.mock("../lib/email", async (importOriginal) => {
 });
 
 import app from "../app";
-import { sendEmail } from "../lib/email";
+import { sendEmail, GraphRateLimitError } from "../lib/email";
 
 const sendEmailMock = sendEmail as unknown as Mock;
 const AUTH_EMAIL = `magic-link-auth-${process.pid}@example.test`;
@@ -351,6 +351,17 @@ describe("magic-link authentication", () => {
     const newestLink = await api("POST", "/api/auth/verify", { body: { token: secondToken } });
     expect(oldLink.status).toBe(400);
     expect(newestLink.status).toBe(200);
+  });
+
+  it("keeps an earlier sign-in link valid if Graph throttles a replacement", async () => {
+    const [attendee] = await db.select({ id: attendeesTable.id })
+      .from(attendeesTable).where(eq(attendeesTable.email, AUTH_EMAIL));
+    await db.delete(magicTokensTable).where(eq(magicTokensTable.attendeeId, attendee.id));
+    const workingToken = await requestToken(AUTH_EMAIL);
+    sendEmailMock.mockRejectedValueOnce(new GraphRateLimitError(30));
+    const throttled = await api("POST", "/api/auth/request-link", { body: { email: AUTH_EMAIL } });
+    expect(throttled.status).toBe(502);
+    expect((await api("POST", "/api/auth/verify", { body: { token: workingToken } })).status).toBe(200);
   });
 
   it("rate-limits repeated resend attempts without disclosing account state", async () => {

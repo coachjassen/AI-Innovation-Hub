@@ -367,6 +367,15 @@ export interface InvitationDeliveryResult {
   failures: InvitationDeliveryFailure[];
 }
 
+export interface InitialInvitationBatchStart {
+  eligibleCount: number;
+}
+
+export interface InitialInvitationBatchCursor {
+  /** @minimum 0 */
+  afterAttendeeId: number;
+}
+
 export interface OneOffReminderBatchStart {
   cutoff: string;
   eligibleCount: number;
@@ -645,6 +654,37 @@ export interface InviteUpdate {
 export interface AdminEmailTrigger {
   circleId: number;
   meetingId?: number;
+}
+
+export interface AdminEmailBatchStart {
+  circleId: number;
+  meetingId?: number;
+  idempotencyKey: string;
+}
+
+export interface AdminEmailBatchNext {
+  campaignId: number;
+  /** @minimum 0 */
+  cursor: number;
+}
+
+export interface AdminEmailBatchSkip {
+  campaignId: number;
+}
+
+export interface AdminEmailBatchProgress {
+  campaignId: number;
+  total: number;
+  sent: number;
+  suppressed: number;
+  failed: number;
+  skipped: number;
+  unconfirmed: number;
+  /** @minimum 0 */
+  cursor: number;
+  complete: boolean;
+  /** @nullable */
+  retryAfterSeconds: number | null;
 }
 
 export type AdminDashboardGoalsByStatus = {

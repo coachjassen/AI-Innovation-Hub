@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, eq, gt, gte } from "drizzle-orm";
+import { and, asc, eq, gt, gte, ne } from "drizzle-orm";
 import type { Request } from "express";
 import { db, attendeesTable, circlesTable, magicTokensTable } from "@workspace/db";
-import { buildMagicLinkEmail, isEmailConfigured, sendEmail } from "./email";
+import { buildMagicLinkEmail, GraphRateLimitError, isEmailConfigured, sendEmail } from "./email";
 import { logger } from "./logger";
 
 export const MAGIC_LINK_TTL_MS = 60 * 60 * 1000;
@@ -69,21 +69,11 @@ export async function issueMagicLink(req: Request, attendee: typeof attendeesTab
   const expiresAt = new Date(Date.now() + MAGIC_LINK_TTL_MS);
   const link = `${applicationUrl}/login?token=${encodeURIComponent(rawToken)}`;
 
-  const [tokenRecord] = await db.transaction(async (tx) => {
-    await tx
-      .update(magicTokensTable)
-      .set({ used: true })
-      .where(and(eq(magicTokensTable.attendeeId, attendee.id), eq(magicTokensTable.used, false)));
-
-    return tx
-      .insert(magicTokensTable)
-      .values({
-        token: tokenHash,
-        attendeeId: attendee.id,
-        expiresAt,
-      })
-      .returning({ id: magicTokensTable.id });
-  });
+  // Preserve earlier working links until the replacement email is accepted.
+  const [tokenRecord] = await db
+    .insert(magicTokensTable)
+    .values({ token: tokenHash, attendeeId: attendee.id, expiresAt })
+    .returning({ id: magicTokensTable.id });
   if (!tokenRecord) return { ok: false, reason: "delivery_failed" };
 
   try {
@@ -99,13 +89,24 @@ export async function issueMagicLink(req: Request, attendee: typeof attendeesTab
         .where(eq(magicTokensTable.id, tokenRecord.id));
       return { ok: false, reason: "email_unavailable" };
     }
+    try {
+      await db.update(magicTokensTable).set({ used: true }).where(and(
+        eq(magicTokensTable.attendeeId, attendee.id),
+        ne(magicTokensTable.id, tokenRecord.id),
+        eq(magicTokensTable.used, false),
+      ));
+    } catch (err) {
+      // The delivered new link remains valid even if retiring an older link fails.
+      logger.error({ err, attendeeId: attendee.id }, "Unable to retire previous sign-in links");
+    }
     return { ok: true };
   } catch (err) {
-    // Do not leave a valid token behind when delivery fails.
-    await db
-      .update(magicTokensTable)
-      .set({ used: true })
-      .where(eq(magicTokensTable.id, tokenRecord.id));
+    // A Graph throttle is known not to have accepted the new email. Other
+    // transport errors can be ambiguous; leave its short-lived link usable
+    // in case it was accepted before the connection dropped.
+    if (err instanceof GraphRateLimitError) {
+      await db.update(magicTokensTable).set({ used: true }).where(eq(magicTokensTable.id, tokenRecord.id));
+    }
     logger.error({ err, attendeeId: attendee.id }, "Magic-link delivery failed");
     return { ok: false, reason: "delivery_failed" };
   }

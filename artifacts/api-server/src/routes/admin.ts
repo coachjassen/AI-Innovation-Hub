@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, count, desc, asc, and, ne, lte, gte } from "drizzle-orm";
+import { eq, count, desc, asc, and, or, ne, lte, gte } from "drizzle-orm";
 import {
   db,
   attendeesTable,
@@ -9,12 +9,295 @@ import {
   invitesTable,
   circlesTable,
   surveysTable,
+  adminEmailCampaignsTable,
+  adminEmailCampaignRecipientsTable,
 } from "@workspace/db";
+import {
+  StartPreMeetingReminderBatchBody,
+  StartPreMeetingReminderBatchResponse,
+  NextPreMeetingReminderBatchBody,
+  NextPreMeetingReminderBatchResponse,
+  StartPostMeetingSurveyBatchBody,
+  StartPostMeetingSurveyBatchResponse,
+  NextPostMeetingSurveyBatchBody,
+  NextPostMeetingSurveyBatchResponse,
+  SkipUnconfirmedAdminEmailBatchRecipientsBody,
+  SkipUnconfirmedAdminEmailBatchRecipientsResponse,
+} from "@workspace/api-zod";
 import { requireAdmin } from "../middlewares/requireAuth";
-import { sendEmail, buildReminderEmail, buildSurveyEmail } from "../lib/email";
+import { sendEmail, buildReminderEmail, buildSurveyEmail, GraphRateLimitError } from "../lib/email";
 import { getApplicationUrl } from "../lib/magic-link";
 
 const router: IRouter = Router();
+
+type CampaignRecipient = {
+  attendeeId: number;
+  name: string;
+  email: string;
+};
+
+async function createOrResumeCampaign(opts: {
+  idempotencyKey: string;
+  campaignType: "reminder" | "survey";
+  circleId: number;
+  meetingId: number | null;
+  recipients: CampaignRecipient[];
+}): Promise<number | null> {
+  const campaignKey = opts.idempotencyKey.toLowerCase();
+  return db.transaction(async (tx) => {
+    const [inserted] = await tx
+      .insert(adminEmailCampaignsTable)
+      .values({
+        campaignKey,
+        campaignType: opts.campaignType,
+        circleId: opts.circleId,
+        meetingId: opts.meetingId,
+      })
+      .onConflictDoNothing()
+      .returning({ id: adminEmailCampaignsTable.id });
+
+    if (inserted) {
+      if (opts.recipients.length) {
+        await tx.insert(adminEmailCampaignRecipientsTable).values(
+          opts.recipients.map((recipient, position) => ({
+            campaignId: inserted.id,
+            position,
+            attendeeId: recipient.attendeeId,
+            name: recipient.name,
+            email: recipient.email,
+          })),
+        );
+      }
+      return inserted.id;
+    }
+
+    const [existing] = await tx
+      .select({ id: adminEmailCampaignsTable.id })
+      .from(adminEmailCampaignsTable)
+      .where(eq(adminEmailCampaignsTable.campaignKey, campaignKey));
+    if (!existing) throw new Error("Admin email campaign could not be resumed");
+    const [campaign] = await tx
+      .select({
+        campaignType: adminEmailCampaignsTable.campaignType,
+        circleId: adminEmailCampaignsTable.circleId,
+      })
+      .from(adminEmailCampaignsTable)
+      .where(eq(adminEmailCampaignsTable.id, existing.id));
+    if (
+      !campaign
+      || campaign.campaignType !== opts.campaignType
+      || campaign.circleId !== opts.circleId
+    ) return null;
+    return existing.id;
+  });
+}
+
+async function findExistingCampaign(
+  idempotencyKey: string,
+  campaignType: "reminder" | "survey",
+  circleId: number,
+): Promise<number | null | undefined> {
+  const [campaign] = await db
+    .select({
+      id: adminEmailCampaignsTable.id,
+      campaignType: adminEmailCampaignsTable.campaignType,
+      circleId: adminEmailCampaignsTable.circleId,
+    })
+    .from(adminEmailCampaignsTable)
+    .where(eq(adminEmailCampaignsTable.campaignKey, idempotencyKey.toLowerCase()));
+  if (!campaign) return undefined;
+  if (campaign.campaignType !== campaignType || campaign.circleId !== circleId) return null;
+  return campaign.id;
+}
+
+async function getCampaignProgress(campaignId: number, retryAfterSeconds: number | null = null) {
+  const statuses = await db
+    .select({ status: adminEmailCampaignRecipientsTable.status, total: count() })
+    .from(adminEmailCampaignRecipientsTable)
+    .where(eq(adminEmailCampaignRecipientsTable.campaignId, campaignId))
+    .groupBy(adminEmailCampaignRecipientsTable.status);
+  const total = statuses.reduce((sum, row) => sum + Number(row.total), 0);
+  const countFor = (status: string) => Number(statuses.find((row) => row.status === status)?.total ?? 0);
+  const pending = countFor("pending");
+  const unconfirmed = countFor("sending") + countFor("unconfirmed");
+  const [nextRecipient] = await db
+    .select({ position: adminEmailCampaignRecipientsTable.position })
+    .from(adminEmailCampaignRecipientsTable)
+    .where(and(
+      eq(adminEmailCampaignRecipientsTable.campaignId, campaignId),
+      eq(adminEmailCampaignRecipientsTable.status, "pending"),
+    ))
+    .orderBy(asc(adminEmailCampaignRecipientsTable.position))
+    .limit(1);
+
+  return {
+    campaignId,
+    total,
+    sent: countFor("sent"),
+    suppressed: countFor("suppressed"),
+    failed: countFor("failed"),
+    skipped: countFor("skipped"),
+    unconfirmed,
+    cursor: nextRecipient?.position ?? total,
+    complete: pending === 0 && unconfirmed === 0,
+    retryAfterSeconds,
+  };
+}
+
+async function processCampaignRecipient(
+  campaignId: number,
+  cursor: number,
+  campaignType: "reminder" | "survey",
+  applicationUrl?: string,
+): Promise<void> {
+  // Claim in a short transaction, then commit before making the provider call.
+  // The campaign lock prevents two next requests claiming different recipients
+  // while a previous delivery is unresolved.
+  const recipient = await db.transaction(async (tx) => {
+    const [campaign] = await tx
+      .select()
+      .from(adminEmailCampaignsTable)
+      .where(eq(adminEmailCampaignsTable.id, campaignId))
+      .for("update");
+    if (!campaign || campaign.campaignType !== campaignType) {
+      throw new Error("Email campaign not found");
+    }
+
+    const [inFlight] = await tx
+      .select({ id: adminEmailCampaignRecipientsTable.id })
+      .from(adminEmailCampaignRecipientsTable)
+      .where(and(
+        eq(adminEmailCampaignRecipientsTable.campaignId, campaignId),
+        eq(adminEmailCampaignRecipientsTable.status, "sending"),
+      ))
+      .limit(1);
+    if (inFlight) return null;
+
+    const [recipient] = await tx
+      .select()
+      .from(adminEmailCampaignRecipientsTable)
+      .where(and(
+        eq(adminEmailCampaignRecipientsTable.campaignId, campaignId),
+        eq(adminEmailCampaignRecipientsTable.status, "pending"),
+      ))
+      .orderBy(asc(adminEmailCampaignRecipientsTable.position))
+      .limit(1);
+    if (!recipient || recipient.position !== cursor) return null;
+    const [claimed] = await tx
+      .update(adminEmailCampaignRecipientsTable)
+      .set({ status: "sending", updatedAt: new Date() })
+      .where(and(
+        eq(adminEmailCampaignRecipientsTable.id, recipient.id),
+        eq(adminEmailCampaignRecipientsTable.status, "pending"),
+      ))
+      .returning();
+    return claimed ?? null;
+  });
+  if (!recipient) return;
+
+  const [campaign] = await db
+    .select()
+    .from(adminEmailCampaignsTable)
+    .where(eq(adminEmailCampaignsTable.id, campaignId));
+  if (!campaign) throw new Error("Email campaign not found");
+  const [circle] = await db.select().from(circlesTable).where(eq(circlesTable.id, campaign.circleId));
+  if (!circle) throw new Error("Circle not found");
+
+  let delivery;
+  try {
+    if (campaignType === "reminder") {
+      const [meeting] = campaign.meetingId
+        ? await db.select().from(meetingsTable).where(eq(meetingsTable.id, campaign.meetingId))
+        : [];
+      const openGoals = await db
+        .select()
+        .from(goalsTable)
+        .where(eq(goalsTable.attendeeId, recipient.attendeeId));
+      const html = buildReminderEmail(
+        recipient.name,
+        circle.name,
+        meeting?.date ?? "TBD",
+        openGoals.filter((goal) => goal.status !== "Completed").map((goal) => ({
+          timeframe: goal.timeframe,
+          status: goal.status,
+          comments: goal.comments,
+        })),
+      );
+      delivery = await sendEmail({
+        to: recipient.email,
+        subject: `Upcoming ${circle.name} Meeting Reminder`,
+        html,
+      });
+    } else {
+      if (!applicationUrl || !campaign.meetingId) throw new Error("Survey email is not configured");
+      const [survey] = await db
+        .select()
+        .from(surveysTable)
+        .where(eq(surveysTable.meetingId, campaign.meetingId));
+      if (!survey) throw new Error("Survey not found");
+      const html = buildSurveyEmail(
+        recipient.name,
+        circle.name,
+        `${applicationUrl}/survey/${survey.id}`,
+        survey.questions as string[],
+      );
+      delivery = await sendEmail({
+        to: recipient.email,
+        subject: `${circle.name} — Post-Meeting Feedback`,
+        html,
+      });
+    }
+  } catch (error) {
+    if (error instanceof GraphRateLimitError) {
+      // Graph explicitly rejected the send, so this recipient is safe to retry.
+      await db
+        .update(adminEmailCampaignRecipientsTable)
+        .set({ status: "pending", updatedAt: new Date() })
+        .where(and(
+          eq(adminEmailCampaignRecipientsTable.id, recipient.id),
+          eq(adminEmailCampaignRecipientsTable.status, "sending"),
+        ));
+      throw error;
+    }
+
+    // An arbitrary transport failure does not tell us whether the provider
+    // accepted the mail. Preserve a durable no-retry receipt.
+    await db
+      .update(adminEmailCampaignRecipientsTable)
+      .set({ status: "unconfirmed", updatedAt: new Date() })
+      .where(and(
+        eq(adminEmailCampaignRecipientsTable.id, recipient.id),
+        eq(adminEmailCampaignRecipientsTable.status, "sending"),
+      ));
+    return;
+  }
+
+  // If persisting this receipt fails after provider acceptance, the row remains
+  // "sending" and is surfaced as unconfirmed instead of being automatically resent.
+  await db
+    .update(adminEmailCampaignRecipientsTable)
+    .set({ status: delivery.sent ? "sent" : "suppressed", updatedAt: new Date() })
+    .where(and(
+      eq(adminEmailCampaignRecipientsTable.id, recipient.id),
+      eq(adminEmailCampaignRecipientsTable.status, "sending"),
+    ));
+}
+
+async function nextCampaignProgress(
+  campaignId: number,
+  cursor: number,
+  campaignType: "reminder" | "survey",
+  applicationUrl?: string,
+) {
+  let retryAfterSeconds: number | null = null;
+  try {
+    await processCampaignRecipient(campaignId, cursor, campaignType, applicationUrl);
+  } catch (error) {
+    if (!(error instanceof GraphRateLimitError)) throw error;
+    retryAfterSeconds = error.retryAfterSeconds;
+  }
+  return getCampaignProgress(campaignId, retryAfterSeconds);
+}
 
 router.get("/admin/dashboard", requireAdmin, async (req, res): Promise<void> => {
   const qCircleId = Array.isArray(req.query.circleId) ? req.query.circleId[0] : req.query.circleId;
@@ -220,6 +503,205 @@ router.post("/admin/send-survey", requireAdmin, async (req, res): Promise<void> 
     suppressed,
     failed,
   });
+});
+
+router.post("/admin/send-reminder/batch", requireAdmin, async (req, res): Promise<void> => {
+  const parsed = StartPreMeetingReminderBatchBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const { circleId } = parsed.data;
+  const existingCampaignId = await findExistingCampaign(
+    parsed.data.idempotencyKey,
+    "reminder",
+    circleId,
+  );
+  if (existingCampaignId === null) {
+    res.status(409).json({ error: "This idempotency key belongs to a different email campaign" });
+    return;
+  }
+  if (existingCampaignId !== undefined) {
+    res.json(StartPreMeetingReminderBatchResponse.parse(await getCampaignProgress(existingCampaignId)));
+    return;
+  }
+  const [circle] = await db.select().from(circlesTable).where(eq(circlesTable.id, circleId));
+  if (!circle) {
+    res.status(404).json({ error: "Circle not found" });
+    return;
+  }
+  const [meeting] = await db
+    .select()
+    .from(meetingsTable)
+    .where(and(eq(meetingsTable.circleId, circleId), gte(meetingsTable.date, new Date().toISOString())))
+    .orderBy(asc(meetingsTable.date))
+    .limit(1);
+  const recipients = await db
+    .select({ attendeeId: attendeesTable.id, name: attendeesTable.name, email: attendeesTable.email })
+    .from(attendeesTable)
+    .where(and(eq(attendeesTable.circleId, circleId), ne(attendeesTable.role, "admin")))
+    .orderBy(asc(attendeesTable.id));
+  const campaignId = await createOrResumeCampaign({
+    idempotencyKey: parsed.data.idempotencyKey,
+    campaignType: "reminder",
+    circleId,
+    meetingId: meeting?.id ?? null,
+    recipients,
+  });
+  if (!campaignId) {
+    res.status(409).json({ error: "This idempotency key belongs to a different email campaign" });
+    return;
+  }
+  res.json(StartPreMeetingReminderBatchResponse.parse(await getCampaignProgress(campaignId)));
+});
+
+router.post("/admin/send-reminder/batch/next", requireAdmin, async (req, res): Promise<void> => {
+  const parsed = NextPreMeetingReminderBatchBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const progress = await nextCampaignProgress(parsed.data.campaignId, parsed.data.cursor, "reminder");
+  res.json(NextPreMeetingReminderBatchResponse.parse(progress));
+});
+
+router.post("/admin/send-survey/batch", requireAdmin, async (req, res): Promise<void> => {
+  const parsed = StartPostMeetingSurveyBatchBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const { circleId, meetingId } = parsed.data;
+  const existingCampaignId = await findExistingCampaign(
+    parsed.data.idempotencyKey,
+    "survey",
+    circleId,
+  );
+  if (existingCampaignId === null) {
+    res.status(409).json({ error: "This idempotency key belongs to a different email campaign" });
+    return;
+  }
+  if (existingCampaignId !== undefined) {
+    res.json(StartPostMeetingSurveyBatchResponse.parse(await getCampaignProgress(existingCampaignId)));
+    return;
+  }
+  const [circle] = await db.select().from(circlesTable).where(eq(circlesTable.id, circleId));
+  if (!circle) {
+    res.status(404).json({ error: "Circle not found" });
+    return;
+  }
+
+  const [meeting] = meetingId
+    ? await db
+      .select()
+      .from(meetingsTable)
+      .where(and(eq(meetingsTable.id, meetingId), eq(meetingsTable.circleId, circleId)))
+    : await db
+      .select()
+      .from(meetingsTable)
+      .where(and(eq(meetingsTable.circleId, circleId), lte(meetingsTable.date, new Date().toISOString())))
+      .orderBy(desc(meetingsTable.date))
+      .limit(1);
+  if (!meeting) {
+    res.status(400).json({ error: "Select a completed meeting before sending a survey" });
+    return;
+  }
+  const [survey] = await db.select().from(surveysTable).where(eq(surveysTable.meetingId, meeting.id));
+  if (!survey) {
+    const [createdSurvey] = await db
+      .insert(surveysTable)
+      .values({
+        meetingId: meeting.id,
+        type: "post_meeting",
+        questions: [
+          "How would you rate today's session overall? (1-5)",
+          "What was the most valuable topic discussed?",
+          "What would you like to explore in the next session?",
+          "Any other feedback or suggestions?",
+        ],
+      })
+      .returning({ id: surveysTable.id });
+    if (!createdSurvey) {
+      res.status(500).json({ error: "Survey could not be created" });
+      return;
+    }
+  }
+
+  const applicationUrl = getApplicationUrl(req);
+  if (!applicationUrl) {
+    res.status(503).json({ error: "Survey email is not configured with a public application URL" });
+    return;
+  }
+  const recipients = await db
+    .select({ attendeeId: attendeesTable.id, name: attendeesTable.name, email: attendeesTable.email })
+    .from(meetingInviteesTable)
+    .innerJoin(attendeesTable, eq(meetingInviteesTable.attendeeId, attendeesTable.id))
+    .where(and(eq(meetingInviteesTable.meetingId, meeting.id), ne(attendeesTable.role, "admin")))
+    .orderBy(asc(attendeesTable.id));
+  const campaignId = await createOrResumeCampaign({
+    idempotencyKey: parsed.data.idempotencyKey,
+    campaignType: "survey",
+    circleId,
+    meetingId: meeting.id,
+    recipients,
+  });
+  if (!campaignId) {
+    res.status(409).json({ error: "This idempotency key belongs to a different email campaign" });
+    return;
+  }
+  res.json(StartPostMeetingSurveyBatchResponse.parse(await getCampaignProgress(campaignId)));
+});
+
+router.post("/admin/send-survey/batch/next", requireAdmin, async (req, res): Promise<void> => {
+  const parsed = NextPostMeetingSurveyBatchBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const applicationUrl = getApplicationUrl(req);
+  if (!applicationUrl) {
+    res.status(503).json({ error: "Survey email is not configured with a public application URL" });
+    return;
+  }
+  const progress = await nextCampaignProgress(
+    parsed.data.campaignId,
+    parsed.data.cursor,
+    "survey",
+    applicationUrl,
+  );
+  res.json(NextPostMeetingSurveyBatchResponse.parse(progress));
+});
+
+router.post("/admin/email-batches/skip-unconfirmed", requireAdmin, async (req, res): Promise<void> => {
+  const parsed = SkipUnconfirmedAdminEmailBatchRecipientsBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const [campaign] = await db
+    .select({ id: adminEmailCampaignsTable.id })
+    .from(adminEmailCampaignsTable)
+    .where(eq(adminEmailCampaignsTable.id, parsed.data.campaignId));
+  if (!campaign) {
+    res.status(404).json({ error: "Email campaign not found" });
+    return;
+  }
+
+  await db
+    .update(adminEmailCampaignRecipientsTable)
+    .set({ status: "skipped", updatedAt: new Date() })
+    .where(and(
+      eq(adminEmailCampaignRecipientsTable.campaignId, campaign.id),
+      or(
+        eq(adminEmailCampaignRecipientsTable.status, "sending"),
+        eq(adminEmailCampaignRecipientsTable.status, "unconfirmed"),
+      ),
+    ));
+  res.json(
+    SkipUnconfirmedAdminEmailBatchRecipientsResponse.parse(
+      await getCampaignProgress(campaign.id),
+    ),
+  );
 });
 
 export default router;

@@ -11,3 +11,4 @@ export * from "./surveys";
 export * from "./surveyResponses";
 export * from "./suggestions";
 export * from "./invites";
+export * from "./adminEmailCampaigns";

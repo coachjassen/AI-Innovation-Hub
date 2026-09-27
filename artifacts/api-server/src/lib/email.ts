@@ -20,6 +20,9 @@ type EmailProvider = "smtp" | "graph";
 // One sender mailbox is shared by all app emails. Keep its requests below the
 // Exchange Online per-mailbox rate, including simultaneous requests from the UI.
 const GRAPH_SEND_INTERVAL_MS = 3_000;
+// Do not hold an HTTP request (or a database transaction) open through a long
+// provider backoff. Batch callers can use the reported delay to resume later.
+const GRAPH_MAX_INLINE_WAIT_MS = 10_000;
 let nextGraphSendAt = 0;
 let graphSendQueue: Promise<void> = Promise.resolve();
 
@@ -34,7 +37,7 @@ function graphRetryAfterSeconds(header: string | null): number {
   if (header) {
     const seconds = Number(header);
     const parsed = Number.isFinite(seconds) ? seconds : (Date.parse(header) - Date.now()) / 1000;
-    if (Number.isFinite(parsed) && parsed > 0) return Math.min(600, Math.max(1, Math.ceil(parsed)));
+    if (Number.isFinite(parsed) && parsed > 0) return Math.max(1, Math.ceil(parsed));
   }
   return 30;
 }
@@ -42,6 +45,9 @@ function graphRetryAfterSeconds(header: string | null): number {
 async function sendGraphWithPacing(opts: EmailOptions): Promise<void> {
   const send = graphSendQueue.then(async () => {
     const waitMs = Math.max(0, nextGraphSendAt - Date.now());
+    if (waitMs > GRAPH_MAX_INLINE_WAIT_MS) {
+      throw new GraphRateLimitError(Math.ceil(waitMs / 1000));
+    }
     if (waitMs) await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
     try {
       await sendWithGraph(opts);
@@ -90,6 +96,7 @@ async function getGraphAccessToken(): Promise<string> {
     `https://login.microsoftonline.com/${encodeURIComponent(GRAPH_TENANT_ID)}/oauth2/v2.0/token`,
     {
       method: "POST",
+      signal: AbortSignal.timeout(8_000),
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         client_id: GRAPH_CLIENT_ID,
@@ -138,6 +145,7 @@ async function sendWithGraph(opts: EmailOptions): Promise<void> {
     `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(GRAPH_SENDER_EMAIL)}/sendMail`,
     {
       method: "POST",
+      signal: AbortSignal.timeout(15_000),
       headers: {
         Authorization: `Bearer ${await getGraphAccessToken()}`,
         "Content-Type": "application/json",

@@ -899,6 +899,48 @@ paths:
               schema:
                 $ref: "#/components/schemas/InvitationDeliveryResult"
 
+  /meetings/{id}/invitations/initial-batch:
+    post:
+      operationId: startInitialInvitationBatch
+      tags: [meetings]
+      summary: Count unsent invitees for a paced one-off or recurring invitation batch (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Eligible invitee count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InitialInvitationBatchStart"
+
+  /meetings/{id}/invitations/initial-batch/next:
+    post:
+      operationId: sendNextInitialInvitation
+      tags: [meetings]
+      summary: Send one unsent invitation, respecting Graph pacing (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InitialInvitationBatchCursor"
+      responses:
+        "200":
+          description: Delivery progress or Graph backoff guidance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneOffReminderBatchStep"
+
   /meetings/{id}/one-off-invitations/remind-nonresponders:
     post:
       operationId: remindOneOffNonresponders
@@ -1448,6 +1490,101 @@ paths:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
 
+  /admin/send-reminder/batch:
+    post:
+      operationId: startPreMeetingReminderBatch
+      tags: [admin]
+      summary: Start or resume a pre-meeting reminder batch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminEmailBatchStart"
+      responses:
+        "200":
+          description: Reminder batch progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEmailBatchProgress"
+
+  /admin/send-reminder/batch/next:
+    post:
+      operationId: nextPreMeetingReminderBatch
+      tags: [admin]
+      summary: Send the next recipient in a reminder batch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminEmailBatchNext"
+      responses:
+        "200":
+          description: Reminder batch progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEmailBatchProgress"
+
+  /admin/send-survey/batch:
+    post:
+      operationId: startPostMeetingSurveyBatch
+      tags: [admin]
+      summary: Start or resume a post-meeting survey batch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminEmailBatchStart"
+      responses:
+        "200":
+          description: Survey batch progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEmailBatchProgress"
+
+  /admin/send-survey/batch/next:
+    post:
+      operationId: nextPostMeetingSurveyBatch
+      tags: [admin]
+      summary: Send the next recipient in a survey batch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminEmailBatchNext"
+      responses:
+        "200":
+          description: Survey batch progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEmailBatchProgress"
+
+  /admin/email-batches/skip-unconfirmed:
+    post:
+      operationId: skipUnconfirmedAdminEmailBatchRecipients
+      tags: [admin]
+      summary: Skip unconfirmed recipients and resume an admin email batch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminEmailBatchSkip"
+      responses:
+        "200":
+          description: Updated email batch progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEmailBatchProgress"
+
   /admin/dashboard:
     get:
       operationId: getAdminDashboard
@@ -1992,6 +2129,18 @@ components:
           items:
             $ref: "#/components/schemas/InvitationDeliveryFailure"
 
+    InitialInvitationBatchStart:
+      type: object
+      required: [eligibleCount]
+      properties:
+        eligibleCount: { type: integer }
+
+    InitialInvitationBatchCursor:
+      type: object
+      required: [afterAttendeeId]
+      properties:
+        afterAttendeeId: { type: integer, minimum: 0 }
+
     OneOffReminderBatchStart:
       type: object
       required: [cutoff, eligibleCount]
@@ -2411,6 +2560,61 @@ components:
           type: integer
         meetingId:
           type: integer
+
+    AdminEmailBatchStart:
+      type: object
+      required: [circleId, idempotencyKey]
+      properties:
+        circleId:
+          type: integer
+        meetingId:
+          type: integer
+        idempotencyKey:
+          type: string
+          format: uuid
+
+    AdminEmailBatchNext:
+      type: object
+      required: [campaignId, cursor]
+      properties:
+        campaignId:
+          type: integer
+        cursor:
+          type: integer
+          minimum: 0
+
+    AdminEmailBatchSkip:
+      type: object
+      required: [campaignId]
+      properties:
+        campaignId:
+          type: integer
+
+    AdminEmailBatchProgress:
+      type: object
+      required: [campaignId, total, sent, suppressed, failed, skipped, unconfirmed, cursor, complete, retryAfterSeconds]
+      properties:
+        campaignId:
+          type: integer
+        total:
+          type: integer
+        sent:
+          type: integer
+        suppressed:
+          type: integer
+        failed:
+          type: integer
+        skipped:
+          type: integer
+        unconfirmed:
+          type: integer
+        cursor:
+          type: integer
+          minimum: 0
+        complete:
+          type: boolean
+        retryAfterSeconds:
+          type: ["integer", "null"]
 
     AdminDashboard:
       type: object

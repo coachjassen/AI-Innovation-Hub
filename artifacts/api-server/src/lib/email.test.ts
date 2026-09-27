@@ -20,6 +20,10 @@ describe("Microsoft Graph send pacing", () => {
     await expect(sendEmail({ to: "recipient@example.test", subject: "Invitation", html: "Test" }))
       .rejects.toMatchObject({ name: GraphRateLimitError.name, retryAfterSeconds: 12 });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    // A different email must not sit in an HTTP request for the full backoff.
+    await expect(sendEmail({ to: "other@example.test", subject: "Invitation", html: "Test" }))
+      .rejects.toMatchObject({ name: GraphRateLimitError.name });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
 

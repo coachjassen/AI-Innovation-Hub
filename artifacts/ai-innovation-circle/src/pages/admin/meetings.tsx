@@ -7,7 +7,6 @@ import {
   useListMeetingInvitees,
   useSetMeetingInvitees,
   useSetMeetingInviteeResponse,
-  useSendRecurringInvitations,
   useResendRecurringInvitation,
   useListMeetingResponses,
   getListMeetingsQueryKey,
@@ -18,6 +17,7 @@ import {
 } from "@workspace/api-client-react";
 import { useActiveCircle } from "@/contexts/CircleContext";
 import { useQueryClient } from "@tanstack/react-query";
+import { useInitialInvitationBatch } from "@/hooks/useInitialInvitationBatch";
 import { format } from "date-fns";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -520,12 +520,12 @@ export default function AdminMeetings() {
 
 function InviteeManager({ meetingId }: { meetingId: number }) {
   const queryClient = useQueryClient();
+  const initialBatch = useInitialInvitationBatch(meetingId);
   const { data: invitees, isLoading, isError, error } = useListMeetingInvitees(meetingId, {
     query: { queryKey: getListMeetingInviteesQueryKey(meetingId), staleTime: 0, refetchOnMount: "always" },
   });
   const setInvitees = useSetMeetingInvitees();
   const setResponse = useSetMeetingInviteeResponse();
-  const sendInvitations = useSendRecurringInvitations();
   const resendInvitation = useResendRecurringInvitation();
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -591,17 +591,10 @@ function InviteeManager({ meetingId }: { meetingId: number }) {
     }
   };
 
-  const send = async () => {
+  const send = () => {
     setSaveError(null);
     setNotice(null);
-    try {
-      const result = await sendInvitations.mutateAsync({ id: meetingId });
-      refresh();
-      setNotice(`${result.sentCount} invitation${result.sentCount === 1 ? "" : "s"} sent.`);
-      if (result.failures.length) setSaveError(`${result.failures.length} invitation${result.failures.length === 1 ? "" : "s"} could not be delivered. Try again after checking email delivery.`);
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Unable to send invitations.");
-    }
+    void initialBatch.run();
   };
 
   const remind = async (attendeeId: number) => {
@@ -647,10 +640,10 @@ function InviteeManager({ meetingId }: { meetingId: number }) {
       <div className="flex items-center justify-between gap-3 text-sm">
         <span className="text-muted-foreground">{selectedIds.length} of {inviteeList.length} selected</span>
         <div className="flex items-center gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedIds(inviteeList.map((invitee) => invitee.attendeeId))} disabled={allSelected || setInvitees.isPending}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedIds(inviteeList.map((invitee) => invitee.attendeeId))} disabled={allSelected || setInvitees.isPending || initialBatch.isSending}>
             Select all
           </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedIds(protectedIds)} disabled={selectedIds.length === protectedIds.length || setInvitees.isPending}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedIds(protectedIds)} disabled={selectedIds.length === protectedIds.length || setInvitees.isPending || initialBatch.isSending}>
             Clear
           </Button>
         </div>
@@ -668,7 +661,7 @@ function InviteeManager({ meetingId }: { meetingId: number }) {
                 id={`meeting-${meetingId}-attendee-${invitee.attendeeId}`}
                 checked={isSelected}
                 onCheckedChange={(checked) => toggleInvitee(invitee.attendeeId, checked === true)}
-                disabled={setInvitees.isPending || protectedHistory}
+                disabled={setInvitees.isPending || protectedHistory || initialBatch.isSending}
               />
               <label htmlFor={`meeting-${meetingId}-attendee-${invitee.attendeeId}`} className="min-w-32 flex-1" title={protectedHistory ? "Sent invitations and recorded RSVPs are kept for audit history." : undefined}>
                 <span className="block truncate text-sm font-medium">{invitee.attendeeName}</span>
@@ -682,7 +675,7 @@ function InviteeManager({ meetingId }: { meetingId: number }) {
                     aria-label={`RSVP status for ${invitee.attendeeName}`}
                     value={invitee.responseStatus}
                     onChange={(event) => updateResponse(invitee.attendeeId, event.target.value as "attending" | "not_attending" | "no_response")}
-                    disabled={busyAttendeeId !== null || hasUnsavedSelection}
+                    disabled={busyAttendeeId !== null || hasUnsavedSelection || initialBatch.isSending}
                     className="h-8 rounded-md border border-input bg-background px-2 text-xs"
                   >
                     <option value="no_response">No response</option>
@@ -695,7 +688,7 @@ function InviteeManager({ meetingId }: { meetingId: number }) {
                       : "Email not sent"}
                   </span>
                   {invitee.invitationSentAt && (
-                    <Button type="button" variant="ghost" size="sm" disabled={busyAttendeeId !== null || hasUnsavedSelection || sendInvitations.isPending} onClick={() => remind(invitee.attendeeId)}>
+                    <Button type="button" variant="ghost" size="sm" disabled={busyAttendeeId !== null || hasUnsavedSelection || initialBatch.isSending} onClick={() => remind(invitee.attendeeId)}>
                       <RefreshCw className="mr-1 h-3.5 w-3.5" /> Send reminder
                     </Button>
                   )}
@@ -705,14 +698,22 @@ function InviteeManager({ meetingId }: { meetingId: number }) {
           );
         })}
       </div>
+      {initialBatch.progress && (
+        <p role="status" className="text-sm">
+          Invitation batch: {initialBatch.progress.processed} of {initialBatch.progress.total} checked; {initialBatch.progress.sent} sent; {initialBatch.progress.failed} failed.
+          {initialBatch.waitingSeconds !== null ? ` Graph asked us to wait ${initialBatch.waitingSeconds} seconds.` : " Reopen in the same browser to resume if interrupted."}
+        </p>
+      )}
+      {initialBatch.feedback && <p role="status" className="text-sm text-green-700">{initialBatch.feedback.sent} invitations sent; {initialBatch.feedback.failed} failed.</p>}
+      {initialBatch.error && <p role="alert" className="text-sm text-destructive">{initialBatch.error}</p>}
       {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
       {notice && <p role="status" className="text-sm text-green-700">{notice}</p>}
       <DialogFooter>
-        <Button type="button" variant="secondary" onClick={save} disabled={setInvitees.isPending || !hasUnsavedSelection || busyAttendeeId !== null}>
+        <Button type="button" variant="secondary" onClick={save} disabled={setInvitees.isPending || initialBatch.isSending || !hasUnsavedSelection || busyAttendeeId !== null}>
           {setInvitees.isPending ? "Saving..." : "Save selection"}
         </Button>
-        <Button type="button" onClick={send} disabled={setInvitees.isPending || sendInvitations.isPending || hasUnsavedSelection || unsentCount === 0 || busyAttendeeId !== null}>
-          <Send className="mr-1 h-4 w-4" /> Send to {unsentCount} unsent
+        <Button type="button" onClick={send} disabled={setInvitees.isPending || initialBatch.isSending || hasUnsavedSelection || (!initialBatch.progress && unsentCount === 0) || busyAttendeeId !== null}>
+          <Send className="mr-1 h-4 w-4" /> {initialBatch.progress ? "Resume invitation batch" : `Send to ${unsentCount} unsent`}
         </Button>
       </DialogFooter>
     </div>

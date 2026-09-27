@@ -855,3 +855,59 @@ describe("one-off nonresponder reminders", () => {
     }
   });
 });
+
+describe("paced first invitations", () => {
+  for (const [label, circleId] of [["one-off", () => oneOffCircleId], ["recurring", () => CIRCLE_ID]] as const) {
+    it(`sends ${label} invitees in short idempotent steps and pauses on Graph 429`, async () => {
+      const [meeting] = await db.insert(meetingsTable).values({
+        circleId: circleId(),
+        date: "2030-05-15T17:00:00.000Z",
+        ...(label === "one-off" ? {
+          invitationAttachmentPath: "/objects/invitations/sample.pdf",
+          invitationAttachmentName: "event-invitation.pdf",
+          invitationAttachmentContentType: "application/pdf",
+        } : {}),
+      }).returning();
+      const recipients = await db.insert(attendeesTable).values([0, 1].map((index) => ({
+        name: `${label} initial ${index}`,
+        email: `paced-initial-${meeting.id}-${index}@example.test`,
+        role: "attendee" as const, circleId: circleId(),
+      }))).returning();
+      try {
+        await db.insert(meetingInviteesTable).values(recipients.map((row) => ({
+          meetingId: meeting.id, attendeeId: row.id,
+        })));
+        const path = `/api/meetings/${meeting.id}/invitations/initial-batch`;
+        expect((await api("POST", path, { cookie: attendeeCookie })).status).toBe(403);
+        expect((await api("POST", path, { cookie: adminCookie })).body).toMatchObject({ eligibleCount: 2 });
+        const body = { afterAttendeeId: 0 };
+        sendEmailMock.mockClear();
+        sendEmailMock.mockRejectedValueOnce(new GraphRateLimitError(8));
+        expect((await api("POST", `${path}/next`, { cookie: adminCookie, body })).body).toMatchObject({
+          sentCount: 0, failures: [], nextCursor: 0, processed: 0, retryAfterSeconds: 8,
+        });
+        sendEmailMock.mockResolvedValue({ sent: true });
+        const [first, second] = await Promise.all([
+          api("POST", `${path}/next`, { cookie: adminCookie, body }),
+          api("POST", `${path}/next`, { cookie: adminCookie, body }),
+        ]);
+        expect([first.body, second.body].map((step) => step.nextCursor).sort()).toEqual(
+          recipients.map((row) => row.id).sort(),
+        );
+        expect(first.body).toMatchObject({ sentCount: 1, processed: 1 });
+        expect(second.body).toMatchObject({ sentCount: 1, processed: 1 });
+        expect((await api("POST", `${path}/next`, {
+          cookie: adminCookie, body: { afterAttendeeId: Math.max(first.body.nextCursor, second.body.nextCursor) },
+        })).body.nextCursor).toBeNull();
+        expect(sendEmailMock.mock.calls.map(([message]) => message.to)).toEqual([
+          recipients[0].email, recipients[0].email, recipients[1].email,
+        ]);
+        expect((await api("POST", path, { cookie: adminCookie })).body.eligibleCount).toBe(0);
+      } finally {
+        sendEmailMock.mockResolvedValue({ sent: true });
+        await db.delete(meetingsTable).where(eq(meetingsTable.id, meeting.id));
+        await db.delete(attendeesTable).where(inArray(attendeesTable.id, recipients.map((row) => row.id)));
+      }
+    });
+  }
+});

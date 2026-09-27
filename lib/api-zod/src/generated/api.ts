@@ -797,6 +797,46 @@ export const SendOneOffInvitationsResponse = zod.object({
 
 
 /**
+ * @summary Count unsent invitees for a paced one-off or recurring invitation batch (admin only)
+ */
+export const StartInitialInvitationBatchParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const StartInitialInvitationBatchResponse = zod.object({
+  "eligibleCount": zod.number()
+})
+
+
+/**
+ * @summary Send one unsent invitation, respecting Graph pacing (admin only)
+ */
+export const SendNextInitialInvitationParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const sendNextInitialInvitationBodyAfterAttendeeIdMin = 0;
+
+
+
+export const SendNextInitialInvitationBody = zod.object({
+  "afterAttendeeId": zod.number().min(sendNextInitialInvitationBodyAfterAttendeeIdMin)
+})
+
+export const SendNextInitialInvitationResponse = zod.object({
+  "sentCount": zod.number(),
+  "failures": zod.array(zod.object({
+  "attendeeId": zod.number(),
+  "attendeeName": zod.string(),
+  "error": zod.string()
+})),
+  "processed": zod.number(),
+  "nextCursor": zod.number().nullable(),
+  "retryAfterSeconds": zod.number().nullable()
+})
+
+
+/**
  * @summary Remind previously emailed one-off invitees with no RSVP (admin only)
  */
 export const RemindOneOffNonrespondersParams = zod.object({
@@ -1220,6 +1260,145 @@ export const SendPostMeetingSurveyBody = zod.object({
 
 export const SendPostMeetingSurveyResponse = zod.object({
   "message": zod.string()
+})
+
+
+/**
+ * @summary Start or resume a pre-meeting reminder batch
+ */
+export const StartPreMeetingReminderBatchBody = zod.object({
+  "circleId": zod.number(),
+  "meetingId": zod.number().optional(),
+  "idempotencyKey": zod.string().uuid()
+})
+
+export const startPreMeetingReminderBatchResponseCursorMin = 0;
+
+
+
+export const StartPreMeetingReminderBatchResponse = zod.object({
+  "campaignId": zod.number(),
+  "total": zod.number(),
+  "sent": zod.number(),
+  "suppressed": zod.number(),
+  "failed": zod.number(),
+  "skipped": zod.number(),
+  "unconfirmed": zod.number(),
+  "cursor": zod.number().min(startPreMeetingReminderBatchResponseCursorMin),
+  "complete": zod.boolean(),
+  "retryAfterSeconds": zod.number().nullable()
+})
+
+
+/**
+ * @summary Send the next recipient in a reminder batch
+ */
+export const nextPreMeetingReminderBatchBodyCursorMin = 0;
+
+
+
+export const NextPreMeetingReminderBatchBody = zod.object({
+  "campaignId": zod.number(),
+  "cursor": zod.number().min(nextPreMeetingReminderBatchBodyCursorMin)
+})
+
+export const nextPreMeetingReminderBatchResponseCursorMin = 0;
+
+
+
+export const NextPreMeetingReminderBatchResponse = zod.object({
+  "campaignId": zod.number(),
+  "total": zod.number(),
+  "sent": zod.number(),
+  "suppressed": zod.number(),
+  "failed": zod.number(),
+  "skipped": zod.number(),
+  "unconfirmed": zod.number(),
+  "cursor": zod.number().min(nextPreMeetingReminderBatchResponseCursorMin),
+  "complete": zod.boolean(),
+  "retryAfterSeconds": zod.number().nullable()
+})
+
+
+/**
+ * @summary Start or resume a post-meeting survey batch
+ */
+export const StartPostMeetingSurveyBatchBody = zod.object({
+  "circleId": zod.number(),
+  "meetingId": zod.number().optional(),
+  "idempotencyKey": zod.string().uuid()
+})
+
+export const startPostMeetingSurveyBatchResponseCursorMin = 0;
+
+
+
+export const StartPostMeetingSurveyBatchResponse = zod.object({
+  "campaignId": zod.number(),
+  "total": zod.number(),
+  "sent": zod.number(),
+  "suppressed": zod.number(),
+  "failed": zod.number(),
+  "skipped": zod.number(),
+  "unconfirmed": zod.number(),
+  "cursor": zod.number().min(startPostMeetingSurveyBatchResponseCursorMin),
+  "complete": zod.boolean(),
+  "retryAfterSeconds": zod.number().nullable()
+})
+
+
+/**
+ * @summary Send the next recipient in a survey batch
+ */
+export const nextPostMeetingSurveyBatchBodyCursorMin = 0;
+
+
+
+export const NextPostMeetingSurveyBatchBody = zod.object({
+  "campaignId": zod.number(),
+  "cursor": zod.number().min(nextPostMeetingSurveyBatchBodyCursorMin)
+})
+
+export const nextPostMeetingSurveyBatchResponseCursorMin = 0;
+
+
+
+export const NextPostMeetingSurveyBatchResponse = zod.object({
+  "campaignId": zod.number(),
+  "total": zod.number(),
+  "sent": zod.number(),
+  "suppressed": zod.number(),
+  "failed": zod.number(),
+  "skipped": zod.number(),
+  "unconfirmed": zod.number(),
+  "cursor": zod.number().min(nextPostMeetingSurveyBatchResponseCursorMin),
+  "complete": zod.boolean(),
+  "retryAfterSeconds": zod.number().nullable()
+})
+
+
+/**
+ * @summary Skip unconfirmed recipients and resume an admin email batch
+ */
+export const SkipUnconfirmedAdminEmailBatchRecipientsBody = zod.object({
+  "campaignId": zod.number()
+})
+
+export const skipUnconfirmedAdminEmailBatchRecipientsResponseCursorMin = 0;
+
+
+
+export const SkipUnconfirmedAdminEmailBatchRecipientsResponse = zod.object({
+  "campaignId": zod.number(),
+  "total": zod.number(),
+  "sent": zod.number(),
+  "suppressed": zod.number(),
+  "failed": zod.number(),
+  "skipped": zod.number(),
+  "unconfirmed": zod.number(),
+  "cursor": zod.number().min(skipUnconfirmedAdminEmailBatchRecipientsResponseCursorMin),
+  "complete": zod.boolean(),
+  "retryAfterSeconds": zod.number().nullable()
 })
 
 

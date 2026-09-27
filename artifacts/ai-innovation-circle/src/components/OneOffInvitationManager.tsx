@@ -5,7 +5,6 @@ import {
   useRequestUploadUrl,
   useListMeetingInvitees,
   useSetMeetingInvitees,
-  useSendOneOffInvitations,
   useStartOneOffReminderBatch,
   useSendNextOneOffReminder,
   useResendOneOffInvitation,
@@ -22,6 +21,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Paperclip, Send, RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
 import { format } from "date-fns";
+import { useInitialInvitationBatch } from "@/hooks/useInitialInvitationBatch";
 
 type ReminderBatch = {
   cutoff: string;
@@ -132,7 +132,7 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
     query: { queryKey: getListMeetingInviteesQueryKey(meeting.id), staleTime: 0, refetchOnMount: "always" },
   });
   const setInvitees = useSetMeetingInvitees();
-  const sendInvitations = useSendOneOffInvitations();
+  const initialBatch = useInitialInvitationBatch(meeting.id);
   const startReminderBatch = useStartOneOffReminderBatch();
   const sendNextReminder = useSendNextOneOffReminder();
   const resendInvitation = useResendOneOffInvitation();
@@ -168,25 +168,7 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
     }
   };
 
-  const handleSendToUnsent = async () => {
-    try {
-      const res = await sendInvitations.mutateAsync({ id: meeting.id });
-      queryClient.invalidateQueries({ queryKey: getListMeetingInviteesQueryKey(meeting.id) });
-      queryClient.invalidateQueries({ queryKey: getListMeetingsQueryKey() });
-      
-      if (res.failures && res.failures.length > 0) {
-        toast({ 
-          title: `Sent ${res.sentCount} invitations`, 
-          description: `${res.failures.length} failed to send.`,
-          variant: "destructive"
-        });
-      } else {
-        toast({ title: "Success", description: `Sent ${res.sentCount} invitations successfully.` });
-      }
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message || "Failed to send invitations", variant: "destructive" });
-    }
-  };
+  const handleSendToUnsent = initialBatch.run;
 
   const handleResend = async (attendeeId: number) => {
     try {
@@ -211,6 +193,7 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
     try {
       if (!batch) {
         const started = await startReminderBatch.mutateAsync({ id: meeting.id });
+        if (currentRun !== runId.current) return;
         batch = { cutoff: started.cutoff, cursor: 0, total: started.eligibleCount, processed: 0, sent: 0, failed: 0 };
         saveReminderBatch(batch);
       }
@@ -220,12 +203,17 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
           id: meeting.id,
           data: { cutoff: batch.cutoff, afterAttendeeId: batch.cursor },
         });
+        if (currentRun !== runId.current) return;
         if (step.retryAfterSeconds !== null) {
           throttleAttempts += 1;
           if (throttleAttempts > 5) throw new Error("Microsoft Graph is still limiting sends. Wait and resume this batch later.");
+          if (step.retryAfterSeconds > 600) {
+            throw new Error(`Microsoft Graph requested a wait of ${Math.ceil(step.retryAfterSeconds / 60)} minutes. Resume after that delay.`);
+          }
           const seconds = Math.min(600, Math.max(step.retryAfterSeconds, 30 * 2 ** (throttleAttempts - 1)));
           setWaitingSeconds(seconds);
           await new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
+          if (currentRun !== runId.current) return;
           setWaitingSeconds(null);
           continue;
         }
@@ -327,7 +315,7 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
         </div>
         <Button 
           onClick={handleSaveMessage} 
-          disabled={updateMeeting.isPending || requestUpload.isPending}
+          disabled={updateMeeting.isPending || requestUpload.isPending || initialBatch.isSending || isSendingBatch}
         >
           {updateMeeting.isPending || requestUpload.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
           Save Message & Attachment
@@ -340,16 +328,24 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
           <h3 className="text-sm font-semibold">2. Select Invitees & Send</h3>
           <div className="space-x-2">
             {hasUnsavedInvitees && (
-              <Button size="sm" variant="secondary" onClick={handleSaveInvitees} disabled={setInvitees.isPending || isSendingBatch}>
+              <Button size="sm" variant="secondary" onClick={handleSaveInvitees} disabled={setInvitees.isPending || isSendingBatch || initialBatch.isSending}>
                 {setInvitees.isPending ? "Saving..." : "Save Selection"}
               </Button>
             )}
-            <Button size="sm" onClick={handleSendToUnsent} disabled={sendInvitations.isPending || isSendingBatch || unsentCount === 0 || hasUnsavedInvitees}>
-              <Send className="h-4 w-4 mr-2" />
-              Send to {unsentCount} Unsent
+            <Button size="sm" onClick={handleSendToUnsent} disabled={initialBatch.isSending || isSendingBatch || (!initialBatch.progress && unsentCount === 0) || hasUnsavedInvitees}>
+              {initialBatch.isSending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}
+              {initialBatch.progress ? "Resume invitation batch" : `Send to ${unsentCount} Unsent`}
             </Button>
           </div>
         </div>
+        {initialBatch.progress && (
+          <p role="status" className="text-sm">
+            Invitation batch: {initialBatch.progress.processed} of {initialBatch.progress.total} checked; {initialBatch.progress.sent} sent; {initialBatch.progress.failed} failed.
+            {initialBatch.waitingSeconds !== null ? ` Graph asked us to wait ${initialBatch.waitingSeconds} seconds.` : " Reopen this popup in the same browser to resume if interrupted."}
+          </p>
+        )}
+        {initialBatch.feedback && <p role="status" className="text-sm">{initialBatch.feedback.sent} invitations sent; {initialBatch.feedback.failed} failed.</p>}
+        {initialBatch.error && <p role="alert" className="text-sm text-destructive">{initialBatch.error}</p>}
 
         {isLoadingInvitees ? (
           <div className="h-20 flex items-center justify-center text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>
@@ -372,7 +368,7 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
                       <Checkbox
                         id={`invitee-${invitee.attendeeId}`}
                         checked={isSelected}
-                        disabled={hasProtectedHistory}
+                        disabled={hasProtectedHistory || isSendingBatch || initialBatch.isSending}
                         onCheckedChange={(c) => {
                           setSelectedIds(curr => c ? [...curr, invitee.attendeeId] : curr.filter(id => id !== invitee.attendeeId));
                         }}
@@ -395,7 +391,7 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
                               invitee.attendeeId,
                               event.target.value as "attending" | "not_attending" | "no_response",
                             )}
-                            disabled={updatingResponseId === invitee.attendeeId}
+                            disabled={updatingResponseId === invitee.attendeeId || isSendingBatch || initialBatch.isSending}
                             className="h-8 rounded-md border border-input bg-background px-2 text-xs"
                             aria-label={`RSVP status for ${invitee.attendeeName}`}
                           >
@@ -410,7 +406,7 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
                           <span className="inline-flex items-center text-xs text-green-700 font-medium">
                             <CheckCircle2 className="h-3 w-3 mr-1" /> Sent {format(new Date(invitee.invitationSentAt), "MMM d")}
                           </span>
-                          <Button size="sm" variant="ghost" className="h-6 text-xs px-2" onClick={() => handleResend(invitee.attendeeId)} disabled={resendInvitation.isPending || isSendingBatch}>
+                          <Button size="sm" variant="ghost" className="h-6 text-xs px-2" onClick={() => handleResend(invitee.attendeeId)} disabled={resendInvitation.isPending || isSendingBatch || initialBatch.isSending}>
                             <RefreshCw className="h-3 w-3 mr-1" /> Send reminder
                           </Button>
                         </div>
@@ -455,7 +451,7 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
               id={`confirm-nonresponder-reminder-${meeting.id}`}
               checked={confirmNonresponderReminder}
               onCheckedChange={(checked) => setConfirmNonresponderReminder(checked === true)}
-              disabled={inviteesError || isLoadingInvitees || (!reminderBatch && eligibleNonresponders === 0) || isSendingBatch}
+              disabled={inviteesError || isLoadingInvitees || (!reminderBatch && eligibleNonresponders === 0) || isSendingBatch || initialBatch.isSending}
             />
             <Label htmlFor={`confirm-nonresponder-reminder-${meeting.id}`} className="text-sm">
               Resend only to invitees with No response
@@ -465,7 +461,7 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
             type="button"
             variant="outline"
             onClick={handleRemindNonresponders}
-            disabled={!confirmNonresponderReminder || (!reminderBatch && eligibleNonresponders === 0) || hasUnsavedInvitees || inviteesError || isLoadingInvitees || isSendingBatch || resendInvitation.isPending || sendInvitations.isPending || updatingResponseId !== null}
+            disabled={!confirmNonresponderReminder || (!reminderBatch && eligibleNonresponders === 0) || hasUnsavedInvitees || inviteesError || isLoadingInvitees || isSendingBatch || initialBatch.isSending || resendInvitation.isPending || updatingResponseId !== null}
           >
             {isSendingBatch ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
             {reminderBatch ? "Resume paced reminder batch" : `Resend to ${eligibleNonresponders} No response`}

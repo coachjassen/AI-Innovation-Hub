@@ -23,6 +23,10 @@ import type {
   AdminAccount,
   AdminAccountInput,
   AdminDashboard,
+  AdminEmailBatchNext,
+  AdminEmailBatchProgress,
+  AdminEmailBatchSkip,
+  AdminEmailBatchStart,
   AdminEmailTrigger,
   AdminMeetingResponseInput,
   AgendaInput,
@@ -50,6 +54,8 @@ import type {
   HubRegistrationInput,
   HubRegistrationLink,
   HubRegistrationLinkState,
+  InitialInvitationBatchCursor,
+  InitialInvitationBatchStart,
   InvitationDeliveryResult,
   Invite,
   InviteInput,
@@ -3052,6 +3058,148 @@ export const useSendOneOffInvitations = <TError = ErrorType<unknown>,
       return useMutation(getSendOneOffInvitationsMutationOptions(options));
     }
 
+export const getStartInitialInvitationBatchUrl = (id: number,) => {
+
+
+
+
+  return `/api/meetings/${id}/invitations/initial-batch`
+}
+
+/**
+ * @summary Count unsent invitees for a paced one-off or recurring invitation batch (admin only)
+ */
+export const startInitialInvitationBatch = async (id: number, options?: RequestInit): Promise<InitialInvitationBatchStart> => {
+
+  return customFetch<InitialInvitationBatchStart>(getStartInitialInvitationBatchUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getStartInitialInvitationBatchMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startInitialInvitationBatch>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startInitialInvitationBatch>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['startInitialInvitationBatch'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startInitialInvitationBatch>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  startInitialInvitationBatch(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartInitialInvitationBatchMutationResult = NonNullable<Awaited<ReturnType<typeof startInitialInvitationBatch>>>
+
+    export type StartInitialInvitationBatchMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Count unsent invitees for a paced one-off or recurring invitation batch (admin only)
+ */
+export const useStartInitialInvitationBatch = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startInitialInvitationBatch>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startInitialInvitationBatch>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getStartInitialInvitationBatchMutationOptions(options));
+    }
+
+export const getSendNextInitialInvitationUrl = (id: number,) => {
+
+
+
+
+  return `/api/meetings/${id}/invitations/initial-batch/next`
+}
+
+/**
+ * @summary Send one unsent invitation, respecting Graph pacing (admin only)
+ */
+export const sendNextInitialInvitation = async (id: number,
+    initialInvitationBatchCursor: InitialInvitationBatchCursor, options?: RequestInit): Promise<OneOffReminderBatchStep> => {
+
+  return customFetch<OneOffReminderBatchStep>(getSendNextInitialInvitationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      initialInvitationBatchCursor,)
+  }
+);}
+
+
+
+
+export const getSendNextInitialInvitationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendNextInitialInvitation>>, TError,{id: number;data: BodyType<InitialInvitationBatchCursor>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendNextInitialInvitation>>, TError,{id: number;data: BodyType<InitialInvitationBatchCursor>}, TContext> => {
+
+const mutationKey = ['sendNextInitialInvitation'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendNextInitialInvitation>>, {id: number;data: BodyType<InitialInvitationBatchCursor>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  sendNextInitialInvitation(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendNextInitialInvitationMutationResult = NonNullable<Awaited<ReturnType<typeof sendNextInitialInvitation>>>
+    export type SendNextInitialInvitationMutationBody = BodyType<InitialInvitationBatchCursor>
+    export type SendNextInitialInvitationMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Send one unsent invitation, respecting Graph pacing (admin only)
+ */
+export const useSendNextInitialInvitation = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendNextInitialInvitation>>, TError,{id: number;data: BodyType<InitialInvitationBatchCursor>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendNextInitialInvitation>>,
+        TError,
+        {id: number;data: BodyType<InitialInvitationBatchCursor>},
+        TContext
+      > => {
+      return useMutation(getSendNextInitialInvitationMutationOptions(options));
+    }
+
 export const getRemindOneOffNonrespondersUrl = (id: number,) => {
 
 
@@ -4988,6 +5136,361 @@ export const useSendPostMeetingSurvey = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getSendPostMeetingSurveyMutationOptions(options));
+    }
+
+export const getStartPreMeetingReminderBatchUrl = () => {
+
+
+
+
+  return `/api/admin/send-reminder/batch`
+}
+
+/**
+ * @summary Start or resume a pre-meeting reminder batch
+ */
+export const startPreMeetingReminderBatch = async (adminEmailBatchStart: AdminEmailBatchStart, options?: RequestInit): Promise<AdminEmailBatchProgress> => {
+
+  return customFetch<AdminEmailBatchProgress>(getStartPreMeetingReminderBatchUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      adminEmailBatchStart,)
+  }
+);}
+
+
+
+
+export const getStartPreMeetingReminderBatchMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPreMeetingReminderBatch>>, TError,{data: BodyType<AdminEmailBatchStart>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startPreMeetingReminderBatch>>, TError,{data: BodyType<AdminEmailBatchStart>}, TContext> => {
+
+const mutationKey = ['startPreMeetingReminderBatch'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startPreMeetingReminderBatch>>, {data: BodyType<AdminEmailBatchStart>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  startPreMeetingReminderBatch(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartPreMeetingReminderBatchMutationResult = NonNullable<Awaited<ReturnType<typeof startPreMeetingReminderBatch>>>
+    export type StartPreMeetingReminderBatchMutationBody = BodyType<AdminEmailBatchStart>
+    export type StartPreMeetingReminderBatchMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Start or resume a pre-meeting reminder batch
+ */
+export const useStartPreMeetingReminderBatch = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPreMeetingReminderBatch>>, TError,{data: BodyType<AdminEmailBatchStart>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startPreMeetingReminderBatch>>,
+        TError,
+        {data: BodyType<AdminEmailBatchStart>},
+        TContext
+      > => {
+      return useMutation(getStartPreMeetingReminderBatchMutationOptions(options));
+    }
+
+export const getNextPreMeetingReminderBatchUrl = () => {
+
+
+
+
+  return `/api/admin/send-reminder/batch/next`
+}
+
+/**
+ * @summary Send the next recipient in a reminder batch
+ */
+export const nextPreMeetingReminderBatch = async (adminEmailBatchNext: AdminEmailBatchNext, options?: RequestInit): Promise<AdminEmailBatchProgress> => {
+
+  return customFetch<AdminEmailBatchProgress>(getNextPreMeetingReminderBatchUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      adminEmailBatchNext,)
+  }
+);}
+
+
+
+
+export const getNextPreMeetingReminderBatchMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof nextPreMeetingReminderBatch>>, TError,{data: BodyType<AdminEmailBatchNext>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof nextPreMeetingReminderBatch>>, TError,{data: BodyType<AdminEmailBatchNext>}, TContext> => {
+
+const mutationKey = ['nextPreMeetingReminderBatch'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof nextPreMeetingReminderBatch>>, {data: BodyType<AdminEmailBatchNext>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  nextPreMeetingReminderBatch(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type NextPreMeetingReminderBatchMutationResult = NonNullable<Awaited<ReturnType<typeof nextPreMeetingReminderBatch>>>
+    export type NextPreMeetingReminderBatchMutationBody = BodyType<AdminEmailBatchNext>
+    export type NextPreMeetingReminderBatchMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Send the next recipient in a reminder batch
+ */
+export const useNextPreMeetingReminderBatch = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof nextPreMeetingReminderBatch>>, TError,{data: BodyType<AdminEmailBatchNext>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof nextPreMeetingReminderBatch>>,
+        TError,
+        {data: BodyType<AdminEmailBatchNext>},
+        TContext
+      > => {
+      return useMutation(getNextPreMeetingReminderBatchMutationOptions(options));
+    }
+
+export const getStartPostMeetingSurveyBatchUrl = () => {
+
+
+
+
+  return `/api/admin/send-survey/batch`
+}
+
+/**
+ * @summary Start or resume a post-meeting survey batch
+ */
+export const startPostMeetingSurveyBatch = async (adminEmailBatchStart: AdminEmailBatchStart, options?: RequestInit): Promise<AdminEmailBatchProgress> => {
+
+  return customFetch<AdminEmailBatchProgress>(getStartPostMeetingSurveyBatchUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      adminEmailBatchStart,)
+  }
+);}
+
+
+
+
+export const getStartPostMeetingSurveyBatchMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPostMeetingSurveyBatch>>, TError,{data: BodyType<AdminEmailBatchStart>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startPostMeetingSurveyBatch>>, TError,{data: BodyType<AdminEmailBatchStart>}, TContext> => {
+
+const mutationKey = ['startPostMeetingSurveyBatch'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startPostMeetingSurveyBatch>>, {data: BodyType<AdminEmailBatchStart>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  startPostMeetingSurveyBatch(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartPostMeetingSurveyBatchMutationResult = NonNullable<Awaited<ReturnType<typeof startPostMeetingSurveyBatch>>>
+    export type StartPostMeetingSurveyBatchMutationBody = BodyType<AdminEmailBatchStart>
+    export type StartPostMeetingSurveyBatchMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Start or resume a post-meeting survey batch
+ */
+export const useStartPostMeetingSurveyBatch = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPostMeetingSurveyBatch>>, TError,{data: BodyType<AdminEmailBatchStart>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startPostMeetingSurveyBatch>>,
+        TError,
+        {data: BodyType<AdminEmailBatchStart>},
+        TContext
+      > => {
+      return useMutation(getStartPostMeetingSurveyBatchMutationOptions(options));
+    }
+
+export const getNextPostMeetingSurveyBatchUrl = () => {
+
+
+
+
+  return `/api/admin/send-survey/batch/next`
+}
+
+/**
+ * @summary Send the next recipient in a survey batch
+ */
+export const nextPostMeetingSurveyBatch = async (adminEmailBatchNext: AdminEmailBatchNext, options?: RequestInit): Promise<AdminEmailBatchProgress> => {
+
+  return customFetch<AdminEmailBatchProgress>(getNextPostMeetingSurveyBatchUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      adminEmailBatchNext,)
+  }
+);}
+
+
+
+
+export const getNextPostMeetingSurveyBatchMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof nextPostMeetingSurveyBatch>>, TError,{data: BodyType<AdminEmailBatchNext>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof nextPostMeetingSurveyBatch>>, TError,{data: BodyType<AdminEmailBatchNext>}, TContext> => {
+
+const mutationKey = ['nextPostMeetingSurveyBatch'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof nextPostMeetingSurveyBatch>>, {data: BodyType<AdminEmailBatchNext>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  nextPostMeetingSurveyBatch(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type NextPostMeetingSurveyBatchMutationResult = NonNullable<Awaited<ReturnType<typeof nextPostMeetingSurveyBatch>>>
+    export type NextPostMeetingSurveyBatchMutationBody = BodyType<AdminEmailBatchNext>
+    export type NextPostMeetingSurveyBatchMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Send the next recipient in a survey batch
+ */
+export const useNextPostMeetingSurveyBatch = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof nextPostMeetingSurveyBatch>>, TError,{data: BodyType<AdminEmailBatchNext>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof nextPostMeetingSurveyBatch>>,
+        TError,
+        {data: BodyType<AdminEmailBatchNext>},
+        TContext
+      > => {
+      return useMutation(getNextPostMeetingSurveyBatchMutationOptions(options));
+    }
+
+export const getSkipUnconfirmedAdminEmailBatchRecipientsUrl = () => {
+
+
+
+
+  return `/api/admin/email-batches/skip-unconfirmed`
+}
+
+/**
+ * @summary Skip unconfirmed recipients and resume an admin email batch
+ */
+export const skipUnconfirmedAdminEmailBatchRecipients = async (adminEmailBatchSkip: AdminEmailBatchSkip, options?: RequestInit): Promise<AdminEmailBatchProgress> => {
+
+  return customFetch<AdminEmailBatchProgress>(getSkipUnconfirmedAdminEmailBatchRecipientsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      adminEmailBatchSkip,)
+  }
+);}
+
+
+
+
+export const getSkipUnconfirmedAdminEmailBatchRecipientsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof skipUnconfirmedAdminEmailBatchRecipients>>, TError,{data: BodyType<AdminEmailBatchSkip>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof skipUnconfirmedAdminEmailBatchRecipients>>, TError,{data: BodyType<AdminEmailBatchSkip>}, TContext> => {
+
+const mutationKey = ['skipUnconfirmedAdminEmailBatchRecipients'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof skipUnconfirmedAdminEmailBatchRecipients>>, {data: BodyType<AdminEmailBatchSkip>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  skipUnconfirmedAdminEmailBatchRecipients(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SkipUnconfirmedAdminEmailBatchRecipientsMutationResult = NonNullable<Awaited<ReturnType<typeof skipUnconfirmedAdminEmailBatchRecipients>>>
+    export type SkipUnconfirmedAdminEmailBatchRecipientsMutationBody = BodyType<AdminEmailBatchSkip>
+    export type SkipUnconfirmedAdminEmailBatchRecipientsMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Skip unconfirmed recipients and resume an admin email batch
+ */
+export const useSkipUnconfirmedAdminEmailBatchRecipients = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof skipUnconfirmedAdminEmailBatchRecipients>>, TError,{data: BodyType<AdminEmailBatchSkip>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof skipUnconfirmedAdminEmailBatchRecipients>>,
+        TError,
+        {data: BodyType<AdminEmailBatchSkip>},
+        TContext
+      > => {
+      return useMutation(getSkipUnconfirmedAdminEmailBatchRecipientsMutationOptions(options));
     }
 
 export const getGetAdminDashboardUrl = (params?: GetAdminDashboardParams,) => {
