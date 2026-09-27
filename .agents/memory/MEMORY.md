@@ -6,3 +6,4 @@
 - [Meeting time picker](meeting-time-picker.md) — native datetime step did not constrain choices; keep the explicit 15-minute NZ-time dropdown
 - [Meeting route test schema](meeting-route-test-schema.md) — meeting route tests can fail in setup when the workspace database is behind the Drizzle schema
 - [Postgres variadic text parameters](postgres-variadic-text.md) — cast bound text explicitly inside concat_ws to avoid PostgreSQL parameter-type ambiguity
+- [Graph invitation throttling](graph-invitation-throttling.md) — hosted One-Off bulk mail hit Graph 429 after partial delivery; avoid one long HTTP send and honor Retry-After

@@ -1,5 +1,27 @@
-import { describe, expect, it } from "vitest";
-import { buildMeetingIcs } from "./email";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildMeetingIcs, GraphRateLimitError, sendEmail } from "./email";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("Microsoft Graph send pacing", () => {
+  it("exposes the provider's Retry-After interval without accepting a throttled email", async () => {
+    vi.stubEnv("EMAIL_PROVIDER", "graph");
+    vi.stubEnv("GRAPH_TENANT_ID", "test-tenant");
+    vi.stubEnv("GRAPH_CLIENT_ID", "test-client");
+    vi.stubEnv("GRAPH_CLIENT_SECRET", "not-a-real-secret");
+    vi.stubEnv("GRAPH_SENDER_EMAIL", "sender@example.test");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: "test-token", expires_in: 3600 }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "12" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(sendEmail({ to: "recipient@example.test", subject: "Invitation", html: "Test" }))
+      .rejects.toMatchObject({ name: GraphRateLimitError.name, retryAfterSeconds: 12 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("buildMeetingIcs", () => {
   it("interprets an admin-entered winter meeting time in Pacific/Auckland", async () => {

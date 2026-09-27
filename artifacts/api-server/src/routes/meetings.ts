@@ -1,10 +1,11 @@
 import { Router, type IRouter } from "express";
 import { createHash, randomBytes } from "node:crypto";
-import { eq, desc, asc, and, inArray, ne, lte, isNull, isNotNull, like, or, sql } from "drizzle-orm";
+import { eq, desc, asc, and, inArray, ne, lte, lt, gt, isNull, isNotNull, like, or, sql } from "drizzle-orm";
 import {
   SetMeetingAgendaBody,
   SetMeetingInviteesBody,
   SetMeetingInviteeResponseBody,
+  SendNextOneOffReminderBody,
 } from "@workspace/api-zod";
 import {
   db,
@@ -23,6 +24,7 @@ import {
   buildRsvpConfirmationEmail,
   buildMeetingInvitationEmail,
   buildOneOffInvitationEmail,
+  GraphRateLimitError,
   type AgendaSummaryItem,
 } from "../lib/email";
 import { getApplicationUrl } from "../lib/magic-link";
@@ -987,8 +989,8 @@ async function sendOneOffInvitationEmails(
   req: Parameters<typeof getApplicationUrl>[0],
   meeting: typeof meetingsTable.$inferSelect,
   attendeeIds: number[],
-  options: { forceResend: boolean; onlyNonresponders?: boolean },
-): Promise<{ sentCount: number; failures: OneOffInvitationFailure[] }> {
+  options: { forceResend: boolean; onlyNonresponders?: boolean; sentBefore?: Date; stopOnRateLimit?: boolean },
+): Promise<{ sentCount: number; failures: OneOffInvitationFailure[]; retryAfterSeconds?: number }> {
   const circle = await getMeetingCircle(meeting);
   if (!circle || circle.cadence !== "one-off") {
     throw new Error("One-off event not found");
@@ -1038,6 +1040,7 @@ async function sendOneOffInvitationEmails(
         options.forceResend ? undefined : isNull(meetingInviteesTable.invitationSentAt),
         options.onlyNonresponders ? isNotNull(meetingInviteesTable.invitationSentAt) : undefined,
         options.onlyNonresponders ? or(isNull(meetingResponsesTable.id), eq(meetingResponsesTable.status, "no_response")) : undefined,
+        options.sentBefore ? lt(meetingInviteesTable.invitationSentAt, options.sentBefore) : undefined,
       ),
     );
 
@@ -1101,6 +1104,10 @@ async function sendOneOffInvitationEmails(
         .where(eq(meetingInviteesTable.id, recipient.inviteeId));
       sentCount += 1;
     } catch (err) {
+      if (options.stopOnRateLimit && err instanceof GraphRateLimitError) {
+        logger.warn({ meetingId: meeting.id, retryAfterSeconds: err.retryAfterSeconds }, "Graph throttled one-off reminder batch");
+        return { sentCount, failures, retryAfterSeconds: err.retryAfterSeconds };
+      }
       logger.error(
         { err, meetingId: meeting.id, attendeeId: recipient.attendeeId },
         "Failed to send one-off invitation",
@@ -1185,6 +1192,101 @@ router.post("/meetings/:id/one-off-invitations/remind-nonresponders", requireAdm
     }));
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unable to send reminders";
+    res.status(400).json({ error: message });
+  }
+});
+
+const REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+async function oneOffReminderCandidates(
+  meeting: typeof meetingsTable.$inferSelect,
+  sentBefore: Date,
+  afterAttendeeId = 0,
+  limit?: number,
+) {
+  const query = db.select({ attendeeId: meetingInviteesTable.attendeeId })
+    .from(meetingInviteesTable)
+    .innerJoin(attendeesTable, and(
+      eq(meetingInviteesTable.attendeeId, attendeesTable.id),
+      eq(attendeesTable.circleId, meeting.circleId),
+      ne(attendeesTable.role, "admin"),
+    ))
+    .leftJoin(meetingResponsesTable, and(
+      eq(meetingResponsesTable.meetingId, meeting.id),
+      eq(meetingResponsesTable.attendeeId, meetingInviteesTable.attendeeId),
+    ))
+    .where(and(
+      eq(meetingInviteesTable.meetingId, meeting.id),
+      isNotNull(meetingInviteesTable.invitationSentAt),
+      lt(meetingInviteesTable.invitationSentAt, sentBefore),
+      gt(meetingInviteesTable.attendeeId, afterAttendeeId),
+      or(isNull(meetingResponsesTable.id), eq(meetingResponsesTable.status, "no_response")),
+    ))
+    .orderBy(asc(meetingInviteesTable.attendeeId));
+  return limit ? query.limit(limit) : query;
+}
+
+router.post("/meetings/:id/one-off-invitations/reminder-batch", requireAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid meeting id" }); return; }
+  const [meeting] = await db.select().from(meetingsTable).where(eq(meetingsTable.id, id));
+  if (!meeting) { res.status(404).json({ error: "Meeting not found" }); return; }
+  const circle = await getMeetingCircle(meeting);
+  if (!circle || circle.cadence !== "one-off") {
+    res.status(400).json({ error: "Only one-off meetings use this action" }); return;
+  }
+  if (!meeting.invitationAttachmentPath || !meeting.invitationAttachmentName || !meeting.invitationAttachmentContentType) {
+    res.status(400).json({ error: "Upload an invitation file before sending reminders" }); return;
+  }
+
+  const cutoff = new Date();
+  const eligible = await oneOffReminderCandidates(meeting, new Date(cutoff.getTime() - REMINDER_COOLDOWN_MS));
+  res.json({ cutoff: cutoff.toISOString(), eligibleCount: eligible.length });
+});
+
+router.post("/meetings/:id/one-off-invitations/reminder-batch/next", requireAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid meeting id" }); return; }
+  const parsed = SendNextOneOffReminderBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Invalid reminder batch cursor" }); return; }
+  const { cutoff, afterAttendeeId } = parsed.data;
+  const startedAt = new Date(cutoff);
+  if (Number.isNaN(startedAt.getTime()) || startedAt.getTime() > Date.now()) {
+    res.status(400).json({ error: "Invalid reminder batch cutoff" }); return;
+  }
+  const [meeting] = await db.select().from(meetingsTable).where(eq(meetingsTable.id, id));
+  if (!meeting) { res.status(404).json({ error: "Meeting not found" }); return; }
+  const circle = await getMeetingCircle(meeting);
+  if (!circle || circle.cadence !== "one-off") {
+    res.status(400).json({ error: "Only one-off meetings use this action" }); return;
+  }
+  const sentBefore = new Date(startedAt.getTime() - REMINDER_COOLDOWN_MS);
+  const [recipient] = await oneOffReminderCandidates(meeting, sentBefore, afterAttendeeId, 1);
+  if (!recipient) {
+    res.json({ sentCount: 0, failures: [], processed: 0, nextCursor: null, retryAfterSeconds: null });
+    return;
+  }
+
+  try {
+    const result = await sendOneOffInvitationEmails(req, meeting, [recipient.attendeeId], {
+      forceResend: true,
+      onlyNonresponders: true,
+      sentBefore,
+      stopOnRateLimit: true,
+    });
+    if (result.retryAfterSeconds) {
+      res.json({ sentCount: 0, failures: [], processed: 0, nextCursor: afterAttendeeId, retryAfterSeconds: result.retryAfterSeconds });
+    } else {
+      res.json({
+        sentCount: result.sentCount,
+        failures: result.failures,
+        processed: result.sentCount + result.failures.length,
+        nextCursor: recipient.attendeeId,
+        retryAfterSeconds: null,
+      });
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unable to send reminder";
     res.status(400).json({ error: message });
   }
 });

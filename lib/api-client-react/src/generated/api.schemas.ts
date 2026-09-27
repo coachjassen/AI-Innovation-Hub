@@ -367,6 +367,27 @@ export interface InvitationDeliveryResult {
   failures: InvitationDeliveryFailure[];
 }
 
+export interface OneOffReminderBatchStart {
+  cutoff: string;
+  eligibleCount: number;
+}
+
+export interface OneOffReminderBatchCursor {
+  cutoff: string;
+  /** @minimum 0 */
+  afterAttendeeId: number;
+}
+
+export interface OneOffReminderBatchStep {
+  sentCount: number;
+  failures: InvitationDeliveryFailure[];
+  processed: number;
+  /** @nullable */
+  nextCursor: number | null;
+  /** @nullable */
+  retryAfterSeconds: number | null;
+}
+
 export type OneOffRsvpStatus = typeof OneOffRsvpStatus[keyof typeof OneOffRsvpStatus];
 
 

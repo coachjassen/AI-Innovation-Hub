@@ -71,6 +71,9 @@ import type {
   MeetingRsvp,
   MeetingUpdate,
   MessageResponse,
+  OneOffReminderBatchCursor,
+  OneOffReminderBatchStart,
+  OneOffReminderBatchStep,
   OneOffRsvp,
   OneOffRsvpInput,
   PublicHubRegistration,
@@ -3117,6 +3120,148 @@ export const useRemindOneOffNonresponders = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getRemindOneOffNonrespondersMutationOptions(options));
+    }
+
+export const getStartOneOffReminderBatchUrl = (id: number,) => {
+
+
+
+
+  return `/api/meetings/${id}/one-off-invitations/reminder-batch`
+}
+
+/**
+ * @summary Start a paced one-off reminder batch, excluding people emailed in the last 24 hours (admin only)
+ */
+export const startOneOffReminderBatch = async (id: number, options?: RequestInit): Promise<OneOffReminderBatchStart> => {
+
+  return customFetch<OneOffReminderBatchStart>(getStartOneOffReminderBatchUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getStartOneOffReminderBatchMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startOneOffReminderBatch>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startOneOffReminderBatch>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['startOneOffReminderBatch'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startOneOffReminderBatch>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  startOneOffReminderBatch(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartOneOffReminderBatchMutationResult = NonNullable<Awaited<ReturnType<typeof startOneOffReminderBatch>>>
+
+    export type StartOneOffReminderBatchMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Start a paced one-off reminder batch, excluding people emailed in the last 24 hours (admin only)
+ */
+export const useStartOneOffReminderBatch = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startOneOffReminderBatch>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof startOneOffReminderBatch>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getStartOneOffReminderBatchMutationOptions(options));
+    }
+
+export const getSendNextOneOffReminderUrl = (id: number,) => {
+
+
+
+
+  return `/api/meetings/${id}/one-off-invitations/reminder-batch/next`
+}
+
+/**
+ * @summary Send the next eligible reminder in a paced batch (admin only)
+ */
+export const sendNextOneOffReminder = async (id: number,
+    oneOffReminderBatchCursor: OneOffReminderBatchCursor, options?: RequestInit): Promise<OneOffReminderBatchStep> => {
+
+  return customFetch<OneOffReminderBatchStep>(getSendNextOneOffReminderUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      oneOffReminderBatchCursor,)
+  }
+);}
+
+
+
+
+export const getSendNextOneOffReminderMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendNextOneOffReminder>>, TError,{id: number;data: BodyType<OneOffReminderBatchCursor>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendNextOneOffReminder>>, TError,{id: number;data: BodyType<OneOffReminderBatchCursor>}, TContext> => {
+
+const mutationKey = ['sendNextOneOffReminder'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendNextOneOffReminder>>, {id: number;data: BodyType<OneOffReminderBatchCursor>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  sendNextOneOffReminder(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendNextOneOffReminderMutationResult = NonNullable<Awaited<ReturnType<typeof sendNextOneOffReminder>>>
+    export type SendNextOneOffReminderMutationBody = BodyType<OneOffReminderBatchCursor>
+    export type SendNextOneOffReminderMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Send the next eligible reminder in a paced batch (admin only)
+ */
+export const useSendNextOneOffReminder = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendNextOneOffReminder>>, TError,{id: number;data: BodyType<OneOffReminderBatchCursor>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof sendNextOneOffReminder>>,
+        TError,
+        {id: number;data: BodyType<OneOffReminderBatchCursor>},
+        TContext
+      > => {
+      return useMutation(getSendNextOneOffReminderMutationOptions(options));
     }
 
 export const getResendOneOffInvitationUrl = (id: number,

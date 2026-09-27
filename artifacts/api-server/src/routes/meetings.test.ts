@@ -32,7 +32,7 @@ vi.mock("../lib/objectStorage", () => ({
 }));
 
 import app from "../app";
-import { sendEmail } from "../lib/email";
+import { sendEmail, GraphRateLimitError } from "../lib/email";
 
 const sendEmailMock = sendEmail as unknown as Mock;
 
@@ -779,6 +779,77 @@ describe("one-off nonresponder reminders", () => {
         eq(meetingInviteesTable.meetingId, oneOffMeetingId),
         eq(meetingInviteesTable.attendeeId, recipients[4].id),
       ));
+      await db.delete(meetingsTable).where(eq(meetingsTable.id, meeting.id));
+      await db.delete(attendeesTable).where(inArray(attendeesTable.id, recipients.map((row) => row.id)));
+    }
+  });
+
+  it("paces a batch one recipient per request, skips recent sends, and pauses on Graph 429", async () => {
+    const [meeting] = await db.insert(meetingsTable).values({
+      circleId: oneOffCircleId,
+      date: "2030-04-15T17:00:00.000Z",
+      invitationAttachmentPath: "/objects/invitations/sample.pdf",
+      invitationAttachmentName: "event-invitation.pdf",
+      invitationAttachmentContentType: "application/pdf",
+    }).returning();
+    const recipients = await db.insert(attendeesTable).values(
+      ["Old invite A", "Old invite B", "Recently reminded", "Attending", "Never emailed"].map((name, index) => ({
+        name, email: `paced-reminder-${meeting.id}-${index}@example.test`,
+        role: "attendee" as const, circleId: oneOffCircleId,
+      })),
+    ).returning();
+    try {
+      await db.insert(meetingInviteesTable).values(recipients.map((attendee, index) => ({
+        meetingId: meeting.id,
+        attendeeId: attendee.id,
+        invitationSentAt: index === 4 ? null : index === 2 ? new Date() : new Date("2025-01-01T00:00:00Z"),
+        invitationSendCount: index === 4 ? 0 : index === 2 ? 2 : 1,
+      })));
+      await db.insert(meetingResponsesTable).values({
+        meetingId: meeting.id, attendeeId: recipients[3].id, status: "attending",
+      });
+      const base = `/api/meetings/${meeting.id}/one-off-invitations/reminder-batch`;
+      expect((await api("POST", base, { cookie: attendeeCookie })).status).toBe(403);
+      expect((await api("POST", `${base}/next`, {
+        cookie: attendeeCookie, body: { cutoff: new Date().toISOString(), afterAttendeeId: 0 },
+      })).status).toBe(403);
+      expect((await api("POST", `/api/meetings/${meetingId}/one-off-invitations/reminder-batch`, {
+        cookie: adminCookie,
+      })).status).toBe(400);
+
+      const started = await api("POST", base, { cookie: adminCookie });
+      expect(started.status).toBe(200);
+      expect(started.body.eligibleCount).toBe(2);
+      const body = { cutoff: started.body.cutoff, afterAttendeeId: 0 };
+      sendEmailMock.mockClear();
+      sendEmailMock.mockRejectedValueOnce(new GraphRateLimitError(12));
+      const throttled = await api("POST", `${base}/next`, { cookie: adminCookie, body });
+      expect(throttled.body).toMatchObject({
+        sentCount: 0, failures: [], processed: 0, nextCursor: 0, retryAfterSeconds: 12,
+      });
+      expect((await api("GET", `/api/meetings/${meeting.id}/invitees`, { cookie: adminCookie })).body
+        .find((row: { attendeeId: number }) => row.attendeeId === recipients[0].id).invitationSendCount).toBe(1);
+      sendEmailMock.mockResolvedValue({ sent: true });
+      const first = await api("POST", `${base}/next`, { cookie: adminCookie, body });
+      expect(first.body).toMatchObject({ sentCount: 1, failures: [], processed: 1, retryAfterSeconds: null });
+      expect([recipients[0].id, recipients[1].id]).toContain(first.body.nextCursor);
+      const second = await api("POST", `${base}/next`, {
+        cookie: adminCookie, body: { ...body, afterAttendeeId: first.body.nextCursor },
+      });
+      expect(second.body).toMatchObject({ sentCount: 1, failures: [], processed: 1 });
+      const completed = await api("POST", `${base}/next`, {
+        cookie: adminCookie, body: { ...body, afterAttendeeId: second.body.nextCursor },
+      });
+      expect(completed.body).toMatchObject({ sentCount: 0, failures: [], processed: 0, nextCursor: null });
+      expect(sendEmailMock.mock.calls.map(([email]) => email.to).sort()).toEqual(
+        [recipients[0].email, recipients[0].email, recipients[1].email].sort(),
+      );
+      sendEmailMock.mockClear();
+      // A lost browser response can safely repeat the same cursor: recent success is not mailed twice.
+      expect((await api("POST", `${base}/next`, { cookie: adminCookie, body })).body.nextCursor).toBeNull();
+      expect(sendEmailMock).not.toHaveBeenCalled();
+    } finally {
+      sendEmailMock.mockResolvedValue({ sent: true });
       await db.delete(meetingsTable).where(eq(meetingsTable.id, meeting.id));
       await db.delete(attendeesTable).where(inArray(attendeesTable.id, recipients.map((row) => row.id)));
     }

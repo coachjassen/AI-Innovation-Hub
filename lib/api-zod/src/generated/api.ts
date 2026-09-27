@@ -814,6 +814,48 @@ export const RemindOneOffNonrespondersResponse = zod.object({
 
 
 /**
+ * @summary Start a paced one-off reminder batch, excluding people emailed in the last 24 hours (admin only)
+ */
+export const StartOneOffReminderBatchParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const StartOneOffReminderBatchResponse = zod.object({
+  "cutoff": zod.coerce.date(),
+  "eligibleCount": zod.number()
+})
+
+
+/**
+ * @summary Send the next eligible reminder in a paced batch (admin only)
+ */
+export const SendNextOneOffReminderParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const sendNextOneOffReminderBodyAfterAttendeeIdMin = 0;
+
+
+
+export const SendNextOneOffReminderBody = zod.object({
+  "cutoff": zod.coerce.date(),
+  "afterAttendeeId": zod.number().min(sendNextOneOffReminderBodyAfterAttendeeIdMin)
+})
+
+export const SendNextOneOffReminderResponse = zod.object({
+  "sentCount": zod.number(),
+  "failures": zod.array(zod.object({
+  "attendeeId": zod.number(),
+  "attendeeName": zod.string(),
+  "error": zod.string()
+})),
+  "processed": zod.number(),
+  "nextCursor": zod.number().nullable(),
+  "retryAfterSeconds": zod.number().nullable()
+})
+
+
+/**
  * @summary Resend an invitation and rotate its RSVP link (admin only)
  */
 export const ResendOneOffInvitationParams = zod.object({

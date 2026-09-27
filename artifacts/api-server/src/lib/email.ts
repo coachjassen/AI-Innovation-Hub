@@ -17,6 +17,42 @@ export type EmailDeliveryResult =
 
 type EmailProvider = "smtp" | "graph";
 
+// One sender mailbox is shared by all app emails. Keep its requests below the
+// Exchange Online per-mailbox rate, including simultaneous requests from the UI.
+const GRAPH_SEND_INTERVAL_MS = 3_000;
+let nextGraphSendAt = 0;
+let graphSendQueue: Promise<void> = Promise.resolve();
+
+export class GraphRateLimitError extends Error {
+  constructor(public readonly retryAfterSeconds: number) {
+    super(`Microsoft Graph is throttling email; retry after ${retryAfterSeconds} seconds`);
+    this.name = "GraphRateLimitError";
+  }
+}
+
+function graphRetryAfterSeconds(header: string | null): number {
+  if (header) {
+    const seconds = Number(header);
+    const parsed = Number.isFinite(seconds) ? seconds : (Date.parse(header) - Date.now()) / 1000;
+    if (Number.isFinite(parsed) && parsed > 0) return Math.min(600, Math.max(1, Math.ceil(parsed)));
+  }
+  return 30;
+}
+
+async function sendGraphWithPacing(opts: EmailOptions): Promise<void> {
+  const send = graphSendQueue.then(async () => {
+    const waitMs = Math.max(0, nextGraphSendAt - Date.now());
+    if (waitMs) await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+    try {
+      await sendWithGraph(opts);
+    } finally {
+      nextGraphSendAt = Math.max(nextGraphSendAt, Date.now() + GRAPH_SEND_INTERVAL_MS);
+    }
+  });
+  graphSendQueue = send.then(() => undefined, () => undefined);
+  return send;
+}
+
 function getEmailProvider(): EmailProvider {
   return process.env.EMAIL_PROVIDER === "graph" ? "graph" : "smtp";
 }
@@ -121,6 +157,11 @@ async function sendWithGraph(opts: EmailOptions): Promise<void> {
   );
 
   if (!response.ok) {
+    if (response.status === 429) {
+      const retryAfterSeconds = graphRetryAfterSeconds(response.headers.get("Retry-After"));
+      nextGraphSendAt = Math.max(nextGraphSendAt, Date.now() + retryAfterSeconds * 1000);
+      throw new GraphRateLimitError(retryAfterSeconds);
+    }
     graphAccessToken = null;
     throw new Error(`Microsoft Graph sendMail failed with status ${response.status}`);
   }
@@ -136,7 +177,7 @@ export async function sendEmail(opts: EmailOptions): Promise<EmailDeliveryResult
       return { sent: false, reason: "email_unavailable" };
     }
 
-    await sendWithGraph(opts);
+    await sendGraphWithPacing(opts);
     logger.info({ to: opts.to, subject: opts.subject }, "Email sent");
     return { sent: true };
   }

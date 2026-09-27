@@ -922,6 +922,48 @@ paths:
         "404":
           description: Meeting not found
 
+  /meetings/{id}/one-off-invitations/reminder-batch:
+    post:
+      operationId: startOneOffReminderBatch
+      tags: [meetings]
+      summary: Start a paced one-off reminder batch, excluding people emailed in the last 24 hours (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Server-defined batch cutoff and eligible count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneOffReminderBatchStart"
+
+  /meetings/{id}/one-off-invitations/reminder-batch/next:
+    post:
+      operationId: sendNextOneOffReminder
+      tags: [meetings]
+      summary: Send the next eligible reminder in a paced batch (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OneOffReminderBatchCursor"
+      responses:
+        "200":
+          description: Delivery progress or Graph backoff guidance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OneOffReminderBatchStep"
+
   /meetings/{id}/one-off-invitations/{attendeeId}/resend:
     post:
       operationId: resendOneOffInvitation
@@ -1949,6 +1991,33 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/InvitationDeliveryFailure"
+
+    OneOffReminderBatchStart:
+      type: object
+      required: [cutoff, eligibleCount]
+      properties:
+        cutoff: { type: string, format: date-time }
+        eligibleCount: { type: integer }
+
+    OneOffReminderBatchCursor:
+      type: object
+      required: [cutoff, afterAttendeeId]
+      properties:
+        cutoff: { type: string, format: date-time }
+        afterAttendeeId: { type: integer, minimum: 0 }
+
+    OneOffReminderBatchStep:
+      type: object
+      required: [sentCount, failures, processed, nextCursor, retryAfterSeconds]
+      properties:
+        sentCount: { type: integer }
+        failures:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvitationDeliveryFailure"
+        processed: { type: integer }
+        nextCursor: { type: ["integer", "null"] }
+        retryAfterSeconds: { type: ["integer", "null"] }
 
     OneOffRsvp:
       type: object
