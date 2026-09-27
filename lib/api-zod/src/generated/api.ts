@@ -797,6 +797,23 @@ export const SendOneOffInvitationsResponse = zod.object({
 
 
 /**
+ * @summary Remind previously emailed one-off invitees with no RSVP (admin only)
+ */
+export const RemindOneOffNonrespondersParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const RemindOneOffNonrespondersResponse = zod.object({
+  "sentCount": zod.number(),
+  "failures": zod.array(zod.object({
+  "attendeeId": zod.number(),
+  "attendeeName": zod.string(),
+  "error": zod.string()
+}))
+})
+
+
+/**
  * @summary Resend an invitation and rotate its RSVP link (admin only)
  */
 export const ResendOneOffInvitationParams = zod.object({

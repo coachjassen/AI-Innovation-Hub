@@ -3049,6 +3049,76 @@ export const useSendOneOffInvitations = <TError = ErrorType<unknown>,
       return useMutation(getSendOneOffInvitationsMutationOptions(options));
     }
 
+export const getRemindOneOffNonrespondersUrl = (id: number,) => {
+
+
+
+
+  return `/api/meetings/${id}/one-off-invitations/remind-nonresponders`
+}
+
+/**
+ * @summary Remind previously emailed one-off invitees with no RSVP (admin only)
+ */
+export const remindOneOffNonresponders = async (id: number, options?: RequestInit): Promise<InvitationDeliveryResult> => {
+
+  return customFetch<InvitationDeliveryResult>(getRemindOneOffNonrespondersUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getRemindOneOffNonrespondersMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof remindOneOffNonresponders>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof remindOneOffNonresponders>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['remindOneOffNonresponders'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof remindOneOffNonresponders>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  remindOneOffNonresponders(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemindOneOffNonrespondersMutationResult = NonNullable<Awaited<ReturnType<typeof remindOneOffNonresponders>>>
+
+    export type RemindOneOffNonrespondersMutationError = ErrorType<void>
+
+    /**
+ * @summary Remind previously emailed one-off invitees with no RSVP (admin only)
+ */
+export const useRemindOneOffNonresponders = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof remindOneOffNonresponders>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof remindOneOffNonresponders>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getRemindOneOffNonrespondersMutationOptions(options));
+    }
+
 export const getResendOneOffInvitationUrl = (id: number,
     attendeeId: number,) => {
 

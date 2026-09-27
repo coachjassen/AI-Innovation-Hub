@@ -695,3 +695,92 @@ describe("one-off invitation RSVP flow", () => {
     expect(reminderInvitation.status).toBe(200);
   });
 });
+
+describe("one-off nonresponder reminders", () => {
+  it("emails only previously sent invitees with no response and safely retries failures", async () => {
+    const [meeting] = await db.insert(meetingsTable).values({
+      circleId: oneOffCircleId,
+      date: "2030-04-15T17:00:00.000Z",
+      invitationAttachmentPath: "/objects/invitations/sample.pdf",
+      invitationAttachmentName: "event-invitation.pdf",
+      invitationAttachmentContentType: "application/pdf",
+    }).returning();
+    const names = ["No response", "Will attend", "Cannot attend", "Never emailed", "Retry recipient"];
+    const recipients = await db.insert(attendeesTable).values(names.map((name, index) => ({
+      name,
+      email: `nonresponder-${meeting.id}-${index}@example.test`,
+      role: "attendee" as const,
+      circleId: oneOffCircleId,
+    }))).returning();
+    const oldToken = "f".repeat(64);
+    const oldHash = createHash("sha256").update(oldToken).digest("hex");
+    try {
+      await db.insert(meetingInviteesTable).values([
+        ...recipients.map((attendee, index) => ({
+          meetingId: meeting.id,
+          attendeeId: attendee.id,
+          invitationSentAt: index === 3 ? null : new Date("2026-09-01T10:00:00Z"),
+          invitationSendCount: index === 3 ? 0 : 1,
+          invitationTokenHash: index === 0 ? oldHash : null,
+        })),
+        { meetingId: meeting.id, attendeeId }, // A member of another Hub is ineligible even if an old row exists.
+      ]);
+      await db.insert(meetingResponsesTable).values([
+        { meetingId: meeting.id, attendeeId: recipients[1].id, status: "attending" },
+        { meetingId: meeting.id, attendeeId: recipients[2].id, status: "not_attending" },
+      ]);
+      await db.insert(meetingInviteesTable).values({
+        meetingId: oneOffMeetingId, attendeeId: recipients[4].id,
+        invitationSentAt: new Date("2026-09-01T10:00:00Z"), invitationSendCount: 1,
+      });
+
+      const url = `/api/meetings/${meeting.id}/one-off-invitations/remind-nonresponders`;
+      expect((await api("POST", url, { cookie: attendeeCookie })).status).toBe(403);
+      expect((await api("POST", `/api/meetings/${meetingId}/one-off-invitations/remind-nonresponders`, { cookie: adminCookie })).status).toBe(400);
+
+      sendEmailMock.mockClear();
+      sendEmailMock.mockImplementation(async ({ to }: { to: string }) => ({ sent: to !== recipients[4].email }));
+      const result = await api("POST", url, { cookie: adminCookie, body: { attendeeIds: [recipients[1].id] } });
+      expect(result.status).toBe(200);
+      expect(result.body).toMatchObject({
+        sentCount: 1,
+        failures: [expect.objectContaining({ attendeeId: recipients[4].id })],
+      });
+      expect(sendEmailMock.mock.calls.map(([email]) => email.to).sort()).toEqual(
+        [recipients[0].email, recipients[4].email].sort(),
+      );
+      const reminderHtml = sendEmailMock.mock.calls.find(([email]) => email.to === recipients[0].email)?.[0].html as string;
+      const newToken = reminderHtml.match(/one-off-rsvp\/([a-f0-9]{64})/i)?.[1];
+      expect(newToken).toBeTruthy();
+      expect((await api("GET", `/api/one-off-rsvp/${oldToken}`)).status).toBe(200);
+      expect((await api("GET", `/api/one-off-rsvp/${newToken}`)).status).toBe(200);
+      const after = await api("GET", `/api/meetings/${meeting.id}/invitees`, { cookie: adminCookie });
+      expect(after.body.find((row: { attendeeId: number }) => row.attendeeId === recipients[0].id).invitationSendCount).toBe(2);
+      expect(after.body.find((row: { attendeeId: number }) => row.attendeeId === recipients[4].id).invitationSendCount).toBe(1);
+
+      await api("PUT", `/api/one-off-rsvp/${oldToken}`, { body: { status: "attending" } });
+      sendEmailMock.mockClear();
+      sendEmailMock.mockResolvedValue({ sent: true });
+      const retry = await api("POST", url, { cookie: adminCookie });
+      expect(retry.body).toMatchObject({ sentCount: 1, failures: [] });
+      expect(sendEmailMock.mock.calls.map(([email]) => email.to)).toEqual([recipients[4].email]);
+      expect((await api("GET", `/api/one-off-rsvp/${oldToken}`)).body.status).toBe("attending");
+      expect((await api("GET", `/api/one-off-rsvp/${newToken}`)).body.status).toBe("attending");
+
+      await db.insert(meetingResponsesTable).values({
+        meetingId: meeting.id, attendeeId: recipients[4].id, status: "not_attending",
+      });
+      sendEmailMock.mockClear();
+      expect((await api("POST", url, { cookie: adminCookie })).body).toMatchObject({ sentCount: 0, failures: [] });
+      expect(sendEmailMock).not.toHaveBeenCalled();
+    } finally {
+      sendEmailMock.mockResolvedValue({ sent: true });
+      await db.delete(meetingInviteesTable).where(and(
+        eq(meetingInviteesTable.meetingId, oneOffMeetingId),
+        eq(meetingInviteesTable.attendeeId, recipients[4].id),
+      ));
+      await db.delete(meetingsTable).where(eq(meetingsTable.id, meeting.id));
+      await db.delete(attendeesTable).where(inArray(attendeesTable.id, recipients.map((row) => row.id)));
+    }
+  });
+});

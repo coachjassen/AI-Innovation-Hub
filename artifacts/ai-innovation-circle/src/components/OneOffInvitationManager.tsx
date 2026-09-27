@@ -6,6 +6,7 @@ import {
   useListMeetingInvitees,
   useSetMeetingInvitees,
   useSendOneOffInvitations,
+  useRemindOneOffNonresponders,
   useResendOneOffInvitation,
   useSetMeetingInviteeResponse,
   getListMeetingsQueryKey,
@@ -94,12 +95,17 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
     }
   };
 
-  const { data: invitees = [], isLoading: isLoadingInvitees } = useListMeetingInvitees(meeting.id);
+  const { data: invitees = [], isLoading: isLoadingInvitees, isError: inviteesError } = useListMeetingInvitees(meeting.id, {
+    query: { queryKey: getListMeetingInviteesQueryKey(meeting.id), staleTime: 0, refetchOnMount: "always" },
+  });
   const setInvitees = useSetMeetingInvitees();
   const sendInvitations = useSendOneOffInvitations();
+  const remindNonresponders = useRemindOneOffNonresponders();
   const resendInvitation = useResendOneOffInvitation();
   const setInviteeResponse = useSetMeetingInviteeResponse();
   const [updatingResponseId, setUpdatingResponseId] = useState<number | null>(null);
+  const [confirmNonresponderReminder, setConfirmNonresponderReminder] = useState(false);
+  const [reminderFeedback, setReminderFeedback] = useState<{ sent: number; failed: number } | null>(null);
 
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   useEffect(() => {
@@ -139,11 +145,30 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
 
   const handleResend = async (attendeeId: number) => {
     try {
-      await resendInvitation.mutateAsync({ id: meeting.id, attendeeId });
+      const result = await resendInvitation.mutateAsync({ id: meeting.id, attendeeId });
       queryClient.invalidateQueries({ queryKey: getListMeetingInviteesQueryKey(meeting.id) });
-      toast({ title: "Invitation resent" });
+      if (result.sentCount === 1 && result.failures.length === 0) {
+        toast({ title: "Invitation resent" });
+      } else {
+        toast({ title: "Invitation was not delivered", description: "Check email delivery and try again.", variant: "destructive" });
+      }
     } catch (err: any) {
       toast({ title: "Error", description: err.message || "Failed to resend", variant: "destructive" });
+    }
+  };
+
+  const handleRemindNonresponders = async () => {
+    if (!confirmNonresponderReminder || hasUnsavedInvitees || eligibleNonresponders === 0 || remindNonresponders.isPending) return;
+    setReminderFeedback(null);
+    try {
+      const result = await remindNonresponders.mutateAsync({ id: meeting.id });
+      setReminderFeedback({ sent: result.sentCount, failed: result.failures.length });
+      await queryClient.invalidateQueries({ queryKey: getListMeetingInviteesQueryKey(meeting.id) });
+      queryClient.invalidateQueries({ queryKey: getListMeetingsQueryKey() });
+    } catch (err: any) {
+      toast({ title: "Unable to send reminders", description: err.message || "Please try again.", variant: "destructive" });
+    } finally {
+      setConfirmNonresponderReminder(false);
     }
   };
 
@@ -178,6 +203,9 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
   })();
 
   const unsentCount = invitees.filter(i => i.invited && !i.invitationSentAt).length;
+  const eligibleNonresponders = invitees.filter(i =>
+    i.invited && i.invitationSentAt && i.responseStatus === "no_response",
+  ).length;
 
   return (
     <div className="space-y-8">
@@ -307,6 +335,46 @@ export function OneOffInvitationManager({ meeting, onDone }: { meeting: Meeting;
               })
             )}
           </div>
+        )}
+      </div>
+      <div className="space-y-3 rounded-md border p-4">
+        <h3 className="text-sm font-semibold">3. Remind people who have not responded</h3>
+        <p className="text-sm text-muted-foreground">
+          {inviteesError
+            ? "Unable to load invitees. Reopen this popup to try again."
+            : isLoadingInvitees
+            ? "Checking eligible invitees…"
+            : eligibleNonresponders === 0
+            ? "No previously emailed invitees have a No response RSVP. Use Send to Unsent for people who have never received an invitation."
+            : `${eligibleNonresponders} previously emailed invitee${eligibleNonresponders === 1 ? "" : "s"} currently ha${eligibleNonresponders === 1 ? "s" : "ve"} No response. Attending and Not attending are excluded.`}
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={`confirm-nonresponder-reminder-${meeting.id}`}
+              checked={confirmNonresponderReminder}
+              onCheckedChange={(checked) => setConfirmNonresponderReminder(checked === true)}
+              disabled={inviteesError || isLoadingInvitees || eligibleNonresponders === 0 || remindNonresponders.isPending}
+            />
+            <Label htmlFor={`confirm-nonresponder-reminder-${meeting.id}`} className="text-sm">
+              Resend only to invitees with No response
+            </Label>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleRemindNonresponders}
+            disabled={!confirmNonresponderReminder || eligibleNonresponders === 0 || hasUnsavedInvitees || inviteesError || isLoadingInvitees || remindNonresponders.isPending || resendInvitation.isPending || sendInvitations.isPending || updatingResponseId !== null}
+          >
+            {remindNonresponders.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+            Resend to {eligibleNonresponders} No response
+          </Button>
+        </div>
+        {hasUnsavedInvitees && <p className="text-xs text-muted-foreground">Save the invitee selection before sending reminders.</p>}
+        {reminderFeedback && (
+          <p role="status" className={`text-sm ${reminderFeedback.failed ? "text-destructive" : "text-green-700"}`}>
+            {reminderFeedback.sent} reminder{reminderFeedback.sent === 1 ? "" : "s"} sent; {reminderFeedback.failed} failed. {reminderFeedback.failed ? "Failed deliveries can be retried." : ""}
+          </p>
         )}
       </div>
     </div>

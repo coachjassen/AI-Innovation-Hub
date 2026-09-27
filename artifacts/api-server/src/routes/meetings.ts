@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { createHash, randomBytes } from "node:crypto";
-import { eq, desc, asc, and, inArray, ne, lte, isNull, like, or, sql } from "drizzle-orm";
+import { eq, desc, asc, and, inArray, ne, lte, isNull, isNotNull, like, or, sql } from "drizzle-orm";
 import {
   SetMeetingAgendaBody,
   SetMeetingInviteesBody,
@@ -987,7 +987,7 @@ async function sendOneOffInvitationEmails(
   req: Parameters<typeof getApplicationUrl>[0],
   meeting: typeof meetingsTable.$inferSelect,
   attendeeIds: number[],
-  options: { forceResend: boolean },
+  options: { forceResend: boolean; onlyNonresponders?: boolean },
 ): Promise<{ sentCount: number; failures: OneOffInvitationFailure[] }> {
   const circle = await getMeetingCircle(meeting);
   if (!circle || circle.cadence !== "one-off") {
@@ -1022,17 +1022,22 @@ async function sendOneOffInvitationEmails(
       attendeeId: attendeesTable.id,
       attendeeName: attendeesTable.name,
       attendeeEmail: attendeesTable.email,
-      invitationTokenHash: meetingInviteesTable.invitationTokenHash,
-      invitationSentAt: meetingInviteesTable.invitationSentAt,
-      invitationSendCount: meetingInviteesTable.invitationSendCount,
     })
     .from(meetingInviteesTable)
     .innerJoin(attendeesTable, eq(meetingInviteesTable.attendeeId, attendeesTable.id))
+    .leftJoin(meetingResponsesTable, and(
+      eq(meetingResponsesTable.meetingId, meeting.id),
+      eq(meetingResponsesTable.attendeeId, meetingInviteesTable.attendeeId),
+    ))
     .where(
       and(
         eq(meetingInviteesTable.meetingId, meeting.id),
+        eq(attendeesTable.circleId, meeting.circleId),
+        ne(attendeesTable.role, "admin"),
         inArray(meetingInviteesTable.attendeeId, attendeeIds),
         options.forceResend ? undefined : isNull(meetingInviteesTable.invitationSentAt),
+        options.onlyNonresponders ? isNotNull(meetingInviteesTable.invitationSentAt) : undefined,
+        options.onlyNonresponders ? or(isNull(meetingResponsesTable.id), eq(meetingResponsesTable.status, "no_response")) : undefined,
       ),
     );
 
@@ -1086,16 +1091,12 @@ async function sendOneOffInvitationEmails(
 
       const sentAt = new Date();
       const tokenHash = hashInvitationToken(rawToken);
-      const tokenHashes = [
-        ...(recipient.invitationTokenHash?.split(":").filter(Boolean) ?? []),
-        tokenHash,
-      ];
       await db
         .update(meetingInviteesTable)
         .set({
-          invitationTokenHash: [...new Set(tokenHashes)].join(":"),
+          invitationTokenHash: sql`concat_ws(':', nullif(${meetingInviteesTable.invitationTokenHash}, ''), ${tokenHash}::text)`,
           invitationSentAt: sentAt,
-          invitationSendCount: recipient.invitationSendCount + 1,
+          invitationSendCount: sql`${meetingInviteesTable.invitationSendCount} + 1`,
         })
         .where(eq(meetingInviteesTable.id, recipient.inviteeId));
       sentCount += 1;
@@ -1145,6 +1146,45 @@ router.post("/meetings/:id/one-off-invitations/send", requireAdmin, async (req, 
     res.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unable to send invitations";
+    res.status(400).json({ error: message });
+  }
+});
+
+router.post("/meetings/:id/one-off-invitations/remind-nonresponders", requireAdmin, async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: "Invalid meeting id" }); return; }
+  const [meeting] = await db.select().from(meetingsTable).where(eq(meetingsTable.id, id));
+  if (!meeting) { res.status(404).json({ error: "Meeting not found" }); return; }
+  const circle = await getMeetingCircle(meeting);
+  if (!circle || circle.cadence !== "one-off") {
+    res.status(400).json({ error: "Only one-off meetings use this action" }); return;
+  }
+
+  const eligible = await db.select({ attendeeId: meetingInviteesTable.attendeeId })
+    .from(meetingInviteesTable)
+    .innerJoin(attendeesTable, and(
+      eq(meetingInviteesTable.attendeeId, attendeesTable.id),
+      eq(attendeesTable.circleId, meeting.circleId),
+      ne(attendeesTable.role, "admin"),
+    ))
+    .leftJoin(meetingResponsesTable, and(
+      eq(meetingResponsesTable.meetingId, id),
+      eq(meetingResponsesTable.attendeeId, meetingInviteesTable.attendeeId),
+    ))
+    .where(and(
+      eq(meetingInviteesTable.meetingId, id),
+      isNotNull(meetingInviteesTable.invitationSentAt),
+      or(isNull(meetingResponsesTable.id), eq(meetingResponsesTable.status, "no_response")),
+    ));
+  if (eligible.length === 0) { res.json({ sentCount: 0, failures: [] }); return; }
+
+  try {
+    res.json(await sendOneOffInvitationEmails(req, meeting, eligible.map((row) => row.attendeeId), {
+      forceResend: true,
+      onlyNonresponders: true,
+    }));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unable to send reminders";
     res.status(400).json({ error: message });
   }
 });

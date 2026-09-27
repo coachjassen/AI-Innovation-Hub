@@ -899,6 +899,29 @@ paths:
               schema:
                 $ref: "#/components/schemas/InvitationDeliveryResult"
 
+  /meetings/{id}/one-off-invitations/remind-nonresponders:
+    post:
+      operationId: remindOneOffNonresponders
+      tags: [meetings]
+      summary: Remind previously emailed one-off invitees with no RSVP (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Delivery results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationDeliveryResult"
+        "400":
+          description: Only one-off meetings can use this action or invitation attachment is missing
+        "404":
+          description: Meeting not found
+
   /meetings/{id}/one-off-invitations/{attendeeId}/resend:
     post:
       operationId: resendOneOffInvitation
