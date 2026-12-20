@@ -6,6 +6,7 @@ export const circlesTable = pgTable("circles", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   cadence: text("cadence").notNull(), // monthly | quarterly | one-off
+  brand: text("brand").notNull().default("kinetics"), // kinetics | kambium
   status: text("status").notNull().default("active"), // active | inactive
   registrationDescription: text("registration_description"),
   registrationOpen: boolean("registration_open").notNull().default(false),

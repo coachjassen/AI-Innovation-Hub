@@ -51,11 +51,24 @@ export const CircleCadence = {
   'one-off': 'one-off',
 } as const;
 
+/**
+ * Brand theme for the Hub UI and outbound emails
+ */
+export type CircleBrand = typeof CircleBrand[keyof typeof CircleBrand];
+
+
+export const CircleBrand = {
+  kinetics: 'kinetics',
+  kambium: 'kambium',
+} as const;
+
 export interface Circle {
   id: number;
   name: string;
   /** Recurrence for the Hub, or one-off for a single event */
   cadence: CircleCadence;
+  /** Brand theme for the Hub UI and outbound emails */
+  brand?: CircleBrand;
   status: string;
   createdAt: string;
   memberCount?: number;
@@ -77,10 +90,23 @@ export const CircleInputCadence = {
   'one-off': 'one-off',
 } as const;
 
+/**
+ * Brand theme for the Hub UI and outbound emails
+ */
+export type CircleInputBrand = typeof CircleInputBrand[keyof typeof CircleInputBrand];
+
+
+export const CircleInputBrand = {
+  kinetics: 'kinetics',
+  kambium: 'kambium',
+} as const;
+
 export interface CircleInput {
   name: string;
   /** Recurrence for the Hub, or one-off for a single event */
   cadence: CircleInputCadence;
+  /** Brand theme for the Hub UI and outbound emails */
+  brand?: CircleInputBrand;
   status: string;
   registrationDescription?: string;
   registrationOpen?: boolean;
@@ -98,10 +124,23 @@ export const CircleUpdateCadence = {
   'one-off': 'one-off',
 } as const;
 
+/**
+ * Brand theme for the Hub UI and outbound emails
+ */
+export type CircleUpdateBrand = typeof CircleUpdateBrand[keyof typeof CircleUpdateBrand];
+
+
+export const CircleUpdateBrand = {
+  kinetics: 'kinetics',
+  kambium: 'kambium',
+} as const;
+
 export interface CircleUpdate {
   name?: string;
   /** Recurrence for the Hub, or one-off for a single event */
   cadence?: CircleUpdateCadence;
+  /** Brand theme for the Hub UI and outbound emails */
+  brand?: CircleUpdateBrand;
   status?: string;
   registrationDescription?: string;
   registrationOpen?: boolean;
@@ -125,9 +164,18 @@ export const PublicHubRegistrationCadence = {
   quarterly: 'quarterly',
 } as const;
 
+export type PublicHubRegistrationBrand = typeof PublicHubRegistrationBrand[keyof typeof PublicHubRegistrationBrand];
+
+
+export const PublicHubRegistrationBrand = {
+  kinetics: 'kinetics',
+  kambium: 'kambium',
+} as const;
+
 export interface PublicHubRegistration {
   circleName: string;
   cadence: PublicHubRegistrationCadence;
+  brand?: PublicHubRegistrationBrand;
   /** @nullable */
   description?: string | null;
   registrationOpen: boolean;
@@ -397,6 +445,14 @@ export interface OneOffReminderBatchStep {
   retryAfterSeconds: number | null;
 }
 
+export type OneOffRsvpBrand = typeof OneOffRsvpBrand[keyof typeof OneOffRsvpBrand];
+
+
+export const OneOffRsvpBrand = {
+  kinetics: 'kinetics',
+  kambium: 'kambium',
+} as const;
+
 export type OneOffRsvpStatus = typeof OneOffRsvpStatus[keyof typeof OneOffRsvpStatus];
 
 
@@ -409,6 +465,7 @@ export const OneOffRsvpStatus = {
 export interface OneOffRsvp {
   meetingId: number;
   circleName: string;
+  brand?: OneOffRsvpBrand;
   date: string;
   /** @nullable */
   invitationBody?: string | null;
@@ -427,6 +484,14 @@ export interface OneOffRsvpInput {
   status: OneOffRsvpInputStatus;
 }
 
+export type MeetingRsvpBrand = typeof MeetingRsvpBrand[keyof typeof MeetingRsvpBrand];
+
+
+export const MeetingRsvpBrand = {
+  kinetics: 'kinetics',
+  kambium: 'kambium',
+} as const;
+
 export type MeetingRsvpStatus = typeof MeetingRsvpStatus[keyof typeof MeetingRsvpStatus];
 
 
@@ -439,6 +504,7 @@ export const MeetingRsvpStatus = {
 export interface MeetingRsvp {
   meetingId: number;
   circleName: string;
+  brand?: MeetingRsvpBrand;
   date: string;
   attendeeName: string;
   status: MeetingRsvpStatus;

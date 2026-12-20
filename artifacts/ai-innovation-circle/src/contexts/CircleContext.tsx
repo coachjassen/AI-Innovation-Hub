@@ -8,7 +8,14 @@ import {
   useSwitchActiveHub,
 } from "@workspace/api-client-react";
 
-type Circle = { id: number; name: string; cadence: string; status: string; memberCount?: number };
+type Circle = {
+  id: number;
+  name: string;
+  cadence: string;
+  brand?: "kinetics" | "kambium";
+  status: string;
+  memberCount?: number;
+};
 
 type CircleContextValue = {
   circles: Circle[];
@@ -75,8 +82,22 @@ export function CircleProvider({ children }: { children: React.ReactNode }) {
     }
   }, [circles, adminActiveCircleId, isAdmin]);
 
+  const activeCircle = useMemo(
+    () => circles.find((c) => c.id === activeCircleId) ?? null,
+    [circles, activeCircleId],
+  );
+
+  // Sync active Hub brand to the document root so CSS tokens and portals
+  // (dialogs, dropdowns, toasts) inherit the active brand palette.
+  useEffect(() => {
+    const brand = activeCircle?.brand === "kambium" ? "kambium" : "kinetics";
+    document.documentElement.dataset.brand = brand;
+    return () => {
+      delete document.documentElement.dataset.brand;
+    };
+  }, [activeCircle?.brand]);
+
   const value = useMemo<CircleContextValue>(() => {
-    const activeCircle = circles.find((c) => c.id === activeCircleId) ?? null;
     return {
       circles,
       activeCircleId,
@@ -87,6 +108,7 @@ export function CircleProvider({ children }: { children: React.ReactNode }) {
   }, [
     circles,
     activeCircleId,
+    activeCircle,
     circlesLoading,
     userLoading,
     switchHub.isPending,

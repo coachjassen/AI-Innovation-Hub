@@ -6,6 +6,7 @@ import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
 const router: IRouter = Router();
 
 const CADENCES = ["monthly", "quarterly", "one-off"] as const;
+const BRANDS = ["kinetics", "kambium"] as const;
 const STATUSES = ["active", "inactive"] as const;
 
 function serializeCircle(
@@ -14,6 +15,7 @@ function serializeCircle(
     | "id"
     | "name"
     | "cadence"
+    | "brand"
     | "status"
     | "createdAt"
     | "registrationDescription"
@@ -26,6 +28,7 @@ function serializeCircle(
     id: circle.id,
     name: circle.name,
     cadence: circle.cadence,
+    brand: circle.brand === "kambium" ? "kambium" : "kinetics",
     status: circle.status,
     createdAt: circle.createdAt.toISOString(),
     ...(memberCount === undefined ? {} : { memberCount }),
@@ -43,6 +46,7 @@ router.get("/circles", requireAuth, async (req, res): Promise<void> => {
     id: circlesTable.id,
     name: circlesTable.name,
     cadence: circlesTable.cadence,
+    brand: circlesTable.brand,
     status: circlesTable.status,
     createdAt: circlesTable.createdAt,
     memberCount,
@@ -87,12 +91,14 @@ router.post("/circles", requireAdmin, async (req, res): Promise<void> => {
   const {
     name,
     cadence,
+    brand,
     status,
     registrationDescription,
     registrationOpen,
   } = req.body as {
     name?: string;
     cadence?: string;
+    brand?: string;
     status?: string;
     registrationDescription?: string;
     registrationOpen?: boolean;
@@ -103,6 +109,10 @@ router.post("/circles", requireAdmin, async (req, res): Promise<void> => {
   }
   if (!CADENCES.includes(cadence as (typeof CADENCES)[number])) {
     res.status(400).json({ error: `cadence must be one of: ${CADENCES.join(", ")}` });
+    return;
+  }
+  if (brand !== undefined && !BRANDS.includes(brand as (typeof BRANDS)[number])) {
+    res.status(400).json({ error: `brand must be one of: ${BRANDS.join(", ")}` });
     return;
   }
   if (!STATUSES.includes(status as (typeof STATUSES)[number])) {
@@ -117,6 +127,7 @@ router.post("/circles", requireAdmin, async (req, res): Promise<void> => {
   const [circle] = await db.insert(circlesTable).values({
     name,
     cadence,
+    brand: brand ?? "kinetics",
     status,
     registrationDescription: isOneOff ? null : registrationDescription?.trim() || null,
     registrationOpen: isOneOff ? false : registrationOpen ?? false,
@@ -162,18 +173,24 @@ router.patch("/circles/:id", requireAdmin, async (req, res): Promise<void> => {
   const {
     name,
     cadence,
+    brand,
     status,
     registrationDescription,
     registrationOpen,
   } = req.body as {
     name?: string;
     cadence?: string;
+    brand?: string;
     status?: string;
     registrationDescription?: string;
     registrationOpen?: boolean;
   };
   if (cadence !== undefined && !CADENCES.includes(cadence as (typeof CADENCES)[number])) {
     res.status(400).json({ error: `cadence must be one of: ${CADENCES.join(", ")}` });
+    return;
+  }
+  if (brand !== undefined && !BRANDS.includes(brand as (typeof BRANDS)[number])) {
+    res.status(400).json({ error: `brand must be one of: ${BRANDS.join(", ")}` });
     return;
   }
   if (status !== undefined && !STATUSES.includes(status as (typeof STATUSES)[number])) {
@@ -191,6 +208,7 @@ router.patch("/circles/:id", requireAdmin, async (req, res): Promise<void> => {
   const updates: Partial<{
     name: string;
     cadence: string;
+    brand: string;
     status: string;
     registrationDescription: string | null;
     registrationOpen: boolean;
@@ -199,6 +217,7 @@ router.patch("/circles/:id", requireAdmin, async (req, res): Promise<void> => {
   }> = {};
   if (name !== undefined) updates.name = name;
   if (cadence !== undefined) updates.cadence = cadence;
+  if (brand !== undefined) updates.brand = brand;
   if (status !== undefined) updates.status = status;
   if (registrationDescription !== undefined) {
     updates.registrationDescription = registrationDescription.trim() || null;

@@ -5,6 +5,7 @@
  * AI Innovation Circle API
  * OpenAPI spec version: 0.1.0
  */
+import type { CircleBrand } from './circleBrand';
 import type { CircleCadence } from './circleCadence';
 
 export interface Circle {
@@ -12,6 +13,8 @@ export interface Circle {
   name: string;
   /** Recurrence for the Hub, or one-off for a single event */
   cadence: CircleCadence;
+  /** Brand theme for the Hub UI and outbound emails */
+  brand?: CircleBrand;
   status: string;
   createdAt: string;
   memberCount?: number;

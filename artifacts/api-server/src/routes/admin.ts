@@ -32,6 +32,7 @@ import {
   buildSurveyEmail,
   buildMeetingIcs,
   GraphRateLimitError,
+  normalizeHubBrand,
   type AgendaSummaryItem,
 } from "../lib/email";
 import { getApplicationUrl } from "../lib/magic-link";
@@ -270,6 +271,7 @@ async function processCampaignRecipient(
           agenda,
           hasCalendarInvite: Boolean(icsContent),
           durationMinutes: meeting?.durationMinutes ?? null,
+          brand: normalizeHubBrand(circle.brand),
         },
       );
       delivery = await sendEmail({
@@ -292,6 +294,7 @@ async function processCampaignRecipient(
         circle.name,
         `${applicationUrl}/survey/${survey.id}`,
         survey.questions as string[],
+        normalizeHubBrand(circle.brand),
       );
       delivery = await sendEmail({
         to: recipient.email,
@@ -475,6 +478,7 @@ router.post("/admin/send-reminder", requireAdmin, async (req, res): Promise<void
         agenda,
         hasCalendarInvite: Boolean(icsContent),
         durationMinutes: nextMeeting?.durationMinutes ?? null,
+        brand: normalizeHubBrand(circle.brand),
       },
     );
 
@@ -556,7 +560,7 @@ router.post("/admin/send-survey", requireAdmin, async (req, res): Promise<void> 
   let suppressed = 0;
   let failed = 0;
   for (const attendee of attendees) {
-    const html = buildSurveyEmail(attendee.name, circle.name, surveyLink, questions);
+    const html = buildSurveyEmail(attendee.name, circle.name, surveyLink, questions, normalizeHubBrand(circle.brand));
     try {
       const delivery = await sendEmail({ to: attendee.email, subject: `${circle.name} — Post-Meeting Feedback`, html });
       if (delivery.sent) sent += 1;

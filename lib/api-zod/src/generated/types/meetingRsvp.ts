@@ -5,11 +5,13 @@
  * AI Innovation Circle API
  * OpenAPI spec version: 0.1.0
  */
+import type { MeetingRsvpBrand } from './meetingRsvpBrand';
 import type { MeetingRsvpStatus } from './meetingRsvpStatus';
 
 export interface MeetingRsvp {
   meetingId: number;
   circleName: string;
+  brand?: MeetingRsvpBrand;
   date: string;
   attendeeName: string;
   status: MeetingRsvpStatus;

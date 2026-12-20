@@ -201,6 +201,55 @@
   --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
 }
 
+/* ── Kambium brand theme (https://www.kambium.co.nz/) ─────────────────── */
+[data-brand="kambium"] {
+  --brand-forest: 213 88% 24%;       /* #073772 Deep Navy */
+  --brand-forest-deep: 214 84% 15%;  /* #062247 Hero Navy */
+  --brand-lime: 27 91% 54%;          /* #F4801F Kambium Orange */
+
+  --background: 210 33% 98%;
+  --foreground: 214 35% 15%;
+
+  --border: 212 28% 89%;
+
+  --card: 0 0% 100%;
+  --card-foreground: 214 35% 15%;
+  --card-border: 212 28% 89%;
+
+  --sidebar: 214 84% 15%;
+  --sidebar-foreground: 210 30% 90%;
+  --sidebar-border: 213 55% 24%;
+  --sidebar-primary: 27 91% 54%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 213 66% 22%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-ring: 27 91% 54%;
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 214 35% 15%;
+  --popover-border: 212 28% 89%;
+
+  --primary: 213 88% 24%;
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 210 38% 95%;
+  --secondary-foreground: 213 70% 20%;
+
+  --muted: 210 28% 95%;
+  --muted-foreground: 214 16% 42%;
+
+  --accent: 28 95% 93%;
+  --accent-foreground: 27 88% 36%;
+
+  --input: 212 28% 89%;
+  --ring: 27 91% 54%;
+  --chart-1: 213 88% 24%;
+  --chart-2: 27 91% 54%;
+  --chart-3: 202 100% 35%;
+  --chart-4: 204 88% 56%;
+  --chart-5: 184 73% 36%;
+}
+
 .dark {
   --button-outline: rgba(255,255,255, .10);
   --badge-outline: rgba(255,255,255, .05);
@@ -391,17 +440,16 @@
 
 /* ── Kinetics brand utilities ─────────────────────────────────────────── */
 @layer utilities {
-  /* Deep forest gradient for hero / shell surfaces */
+  /* Deep brand gradient for hero / shell surfaces */
   .brand-gradient {
     background-image: linear-gradient(
       120deg,
       hsl(var(--brand-forest-deep)) 0%,
-      hsl(150 50% 16%) 55%,
       hsl(var(--brand-forest)) 100%
     );
   }
 
-  /* Subtle lime glow radial, layered over brand-gradient for depth */
+  /* Subtle accent glow radial, layered over brand-gradient for depth */
   .brand-glow {
     position: relative;
     overflow: hidden;
@@ -421,23 +469,23 @@
     pointer-events: none;
   }
 
-  /* Forest → lime text gradient for headings */
+  /* Brand primary → accent text gradient for headings */
   .text-gradient {
     background-image: linear-gradient(
       90deg,
       hsl(var(--brand-forest)),
-      hsl(84 60% 42%)
+      hsl(var(--brand-lime))
     );
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
 
-  /* Soft, green-tinted elevation */
+  /* Soft, brand-tinted elevation */
   .shadow-brand {
     box-shadow:
-      0 1px 2px hsl(150 30% 18% / 0.06),
-      0 10px 28px -12px hsl(150 45% 20% / 0.16);
+      0 1px 2px hsl(var(--brand-forest-deep) / 0.06),
+      0 10px 28px -12px hsl(var(--brand-forest) / 0.16);
   }
 
   /* Lift on hover for interactive cards */
@@ -449,8 +497,8 @@
   .hover-lift:hover {
     transform: translateY(-3px);
     box-shadow:
-      0 4px 8px hsl(150 30% 18% / 0.08),
-      0 18px 36px -12px hsl(150 45% 20% / 0.22);
+      0 4px 8px hsl(var(--brand-forest-deep) / 0.08),
+      0 18px 36px -12px hsl(var(--brand-forest) / 0.22);
   }
 
   /* Lime→forest accent bar across the top edge of a card */

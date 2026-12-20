@@ -115,7 +115,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <SidebarContent>
             <div className="h-16 flex items-center px-6 border-b border-sidebar-border">
               <div className="rounded-md bg-white px-3 py-1.5 shadow-sm">
-                <KineticsLogo className="h-6 w-auto" />
+                <KineticsLogo className="h-6 w-auto" brand={activeCircle?.brand} />
               </div>
             </div>
             <div className="p-6 space-y-4">
@@ -180,7 +180,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <header className="relative h-16 flex items-center gap-3 px-6 brand-gradient brand-glow text-sidebar-foreground border-b border-sidebar-border">
             <SidebarTrigger className="text-sidebar-foreground hover:text-white -ml-1 relative z-10" />
             <div className="relative z-10 flex items-baseline gap-2">
-              <h1 className="text-base font-semibold tracking-tight text-white">Kinetics Group</h1>
+              <h1 className="text-base font-semibold tracking-tight text-white">
+                {activeCircle?.brand === "kambium" ? "Kambium" : "Kinetics Group"}
+              </h1>
               <span className="text-base font-light tracking-tight text-[hsl(var(--brand-lime))]">Innovation Hubs</span>
             </div>
             <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[hsl(var(--brand-lime)/0.5)] to-transparent" />

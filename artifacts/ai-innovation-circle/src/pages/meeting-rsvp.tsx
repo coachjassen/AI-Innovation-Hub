@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   getGetMeetingRsvpQueryKey,
   useGetMeetingRsvp,
@@ -32,6 +33,14 @@ export default function MeetingRsvpPage({ token }: { token: string }) {
   const setRsvp = useSetMeetingRsvp();
   const invitationErrorMessage = error?.message ?? "";
   const isTemporaryServiceError = /(?:HTTP\s*)?5\d{2}|bad gateway|<html/i.test(invitationErrorMessage);
+
+  useEffect(() => {
+    if (!rsvp?.brand) return;
+    document.documentElement.dataset.brand = rsvp.brand === "kambium" ? "kambium" : "kinetics";
+    return () => {
+      delete document.documentElement.dataset.brand;
+    };
+  }, [rsvp?.brand]);
 
   if (isLoading) {
     return (
@@ -118,11 +127,13 @@ export default function MeetingRsvpPage({ token }: { token: string }) {
       <div className="relative z-10 mx-auto flex min-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col items-center justify-center gap-5 sm:min-h-[calc(100dvh-4rem)]">
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-white px-4 py-2.5 shadow-lg">
-            <KineticsLogo className="h-8 w-auto" />
+            <KineticsLogo className="h-8 w-auto" brand={rsvp.brand} />
           </div>
           <div className="hidden text-left sm:block">
             <p className="text-sm font-semibold text-white">Innovation Hubs</p>
-            <p className="text-xs text-[hsl(var(--brand-lime))]">Kinetics Group</p>
+            <p className="text-xs text-[hsl(var(--brand-lime))]">
+              {rsvp.brand === "kambium" ? "Kambium" : "Kinetics Group"}
+            </p>
           </div>
         </div>
 

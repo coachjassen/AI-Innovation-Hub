@@ -225,13 +225,172 @@ export async function sendEmail(opts: EmailOptions): Promise<EmailDeliveryResult
   }
 }
 
-export function buildMagicLinkEmail(link: string, name: string): string {
+export type HubBrand = "kinetics" | "kambium";
+
+export function normalizeHubBrand(value: string | null | undefined): HubBrand {
+  return value === "kambium" ? "kambium" : "kinetics";
+}
+
+interface EmailBrandTheme {
+  brand: HubBrand;
+  orgName: string;
+  productName: string;
+  fullName: string;
+  canvasBg: string;
+  canvasGradient: string;
+  cardBorder: string;
+  cardShadow: string;
+  topBarBg: string;
+  topBarGradient: string;
+  headerBg: string;
+  headerGradient: string;
+  pillBg: string;
+  pillBorder: string;
+  pillColor: string;
+  footerBg: string;
+  footerBorder: string;
+  accentText: string;
+  panelBg: string;
+  panelGradient: string;
+  panelBorder: string;
+  panelLeftBarBg: string;
+  panelLeftBarGradient: string;
+  panelShadow: string;
+  ctaBg: string;
+  ctaGradient: string;
+  ctaBorder: string;
+  ctaShadow: string;
+  subtleCardBg: string;
+  subtleCardBorder: string;
+  tableHeaderBg: string;
+  tableDivider: string;
+}
+
+const EMAIL_BRAND_THEMES: Record<HubBrand, EmailBrandTheme> = {
+  kinetics: {
+    brand: "kinetics",
+    orgName: "Kinetics Group",
+    productName: "Innovation Hubs",
+    fullName: "Kinetics Group Innovation Hubs",
+    canvasBg: "#eaf0ec",
+    canvasGradient: "linear-gradient(155deg,#e3ece6 0%,#edf3f6 52%,#e5efe9 100%)",
+    cardBorder: "#d5e2da",
+    cardShadow: "0 20px 44px -16px rgba(15,42,26,0.16),0 2px 8px rgba(15,42,26,0.06)",
+    topBarBg: "#84cc16",
+    topBarGradient: "linear-gradient(90deg,#84cc16 0%,#bef264 55%,#4ade80 100%)",
+    headerBg: "#14532d",
+    headerGradient: "linear-gradient(135deg,#0d381e 0%,#14532d 55%,#1b6b3a 100%)",
+    pillBg: "#1e6639",
+    pillBorder: "rgba(190,242,100,0.28)",
+    pillColor: "#d9f99d",
+    footerBg: "#f4f8f5",
+    footerBorder: "#e2ebe5",
+    accentText: "#15803d",
+    panelBg: "#f1f8f4",
+    panelGradient: "linear-gradient(135deg,rgba(240,249,244,0.96) 0%,rgba(235,245,249,0.9) 100%)",
+    panelBorder: "#cce0d3",
+    panelLeftBarBg: "#186d37",
+    panelLeftBarGradient: "linear-gradient(180deg,#22c55e 0%,#15803d 100%)",
+    panelShadow: "inset 0 1px 0 rgba(255,255,255,0.9),0 6px 18px -10px rgba(20,83,45,0.18)",
+    ctaBg: "#166534",
+    ctaGradient: "linear-gradient(135deg,#15803d 0%,#166534 100%)",
+    ctaBorder: "#15803d",
+    ctaShadow: "0 8px 20px -6px rgba(20,83,45,0.45)",
+    subtleCardBg: "#fbfdfb",
+    subtleCardBorder: "#dde7e1",
+    tableHeaderBg: "#f2f7f4",
+    tableDivider: "#e7efea",
+  },
+  kambium: {
+    brand: "kambium",
+    orgName: "Kambium",
+    productName: "Innovation Hubs",
+    fullName: "Kambium Innovation Hubs",
+    canvasBg: "#edf2f7",
+    canvasGradient: "linear-gradient(155deg,#e6eef6 0%,#f0f5fa 52%,#e9f0f7 100%)",
+    cardBorder: "#d2dfec",
+    cardShadow: "0 20px 44px -16px rgba(7,55,114,0.18),0 2px 8px rgba(7,55,114,0.06)",
+    topBarBg: "#f4801f",
+    topBarGradient: "linear-gradient(90deg,#f4801f 0%,#ff9f43 55%,#2ea3f2 100%)",
+    headerBg: "#073772",
+    headerGradient: "linear-gradient(135deg,#062247 0%,#073772 58%,#0b4a96 100%)",
+    pillBg: "#0f4a8c",
+    pillBorder: "rgba(244,128,31,0.45)",
+    pillColor: "#ffd2a6",
+    footerBg: "#f4f7fb",
+    footerBorder: "#dfe8f2",
+    accentText: "#073772",
+    panelBg: "#f2f7fc",
+    panelGradient: "linear-gradient(135deg,rgba(242,247,252,0.96) 0%,rgba(255,247,240,0.88) 100%)",
+    panelBorder: "#c9dceb",
+    panelLeftBarBg: "#f4801f",
+    panelLeftBarGradient: "linear-gradient(180deg,#f58220 0%,#0071b5 100%)",
+    panelShadow: "inset 0 1px 0 rgba(255,255,255,0.9),0 6px 18px -10px rgba(7,55,114,0.18)",
+    ctaBg: "#f4801f",
+    ctaGradient: "linear-gradient(135deg,#f58220 0%,#d96b0c 100%)",
+    ctaBorder: "#d96b0c",
+    ctaShadow: "0 8px 20px -6px rgba(244,128,31,0.42)",
+    subtleCardBg: "#fafcfe",
+    subtleCardBorder: "#dce6f1",
+    tableHeaderBg: "#f1f6fb",
+    tableDivider: "#e5eef6",
+  },
+};
+
+function getEmailBrandTheme(brand?: string | null): EmailBrandTheme {
+  return EMAIL_BRAND_THEMES[normalizeHubBrand(brand)];
+}
+
+function renderEmailSpacer(height: number): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="${height}" style="height:${height}px;line-height:${height}px;font-size:1px;">&nbsp;</td></tr></table>`;
+}
+
+function renderEmailCtaButton(href: string, label: string, theme: EmailBrandTheme, widthPx = 220): string {
+  const safeHref = escapeHtml(href);
+  const safeLabel = escapeHtml(label);
   return `
-    <p>Hi ${name},</p>
-    <p>Click the link below to sign in to Kinetics Group Innovation Hubs. This link expires in 1 hour.</p>
-    <p><a href="${link}" style="background:#1a56db;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;">Sign in</a></p>
-    <p>If you did not request this, you can safely ignore this email.</p>
-  `;
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td align="left">
+            <!--[if mso]>
+            <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${safeHref}" style="height:44px;v-text-anchor:middle;width:${widthPx}px;" arcsize="23%" strokecolor="${theme.ctaBorder}" fillcolor="${theme.ctaBg}">
+              <w:anchorlock/>
+              <center style="color:#ffffff;font-family:'Segoe UI',Arial,sans-serif;font-size:14px;font-weight:bold;">${safeLabel}</center>
+            </v:roundrect>
+            <![endif]-->
+            <!--[if !mso]><!-- -->
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td align="center" bgcolor="${theme.ctaBg}" style="border-radius:10px;background-color:${theme.ctaBg};background-image:${theme.ctaGradient};border:1px solid ${theme.ctaBorder};box-shadow:${theme.ctaShadow};">
+                  <a class="kinetics-cta" href="${safeHref}" target="_blank" style="display:inline-block;padding:12px 26px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;line-height:1.2;color:#ffffff !important;text-decoration:none !important;white-space:nowrap;border-radius:10px;"><span style="color:#ffffff !important;text-decoration:none !important;">${safeLabel}</span></a>
+                </td>
+              </tr>
+            </table>
+            <!--<![endif]-->
+          </td>
+        </tr>
+      </table>`;
+}
+
+export function buildMagicLinkEmail(link: string, name: string, brand?: HubBrand): string {
+  const theme = getEmailBrandTheme(brand);
+  const bodyHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td style="font-size:15px;line-height:1.6;color:#0f172a;padding-bottom:8px;">Hi ${escapeHtml(name)},</td></tr>
+      <tr><td style="font-size:15px;line-height:1.6;color:#334155;">Click the button below to sign in to <strong style="color:#0f172a;">${escapeHtml(theme.fullName)}</strong>. This link expires in 1 hour.</td></tr>
+    </table>
+    ${renderEmailSpacer(20)}
+    ${renderEmailCtaButton(link, "Sign in", theme, 160)}
+    ${renderEmailSpacer(20)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td style="font-size:13px;line-height:1.55;color:#64748b;">If you did not request this, you can safely ignore this email.</td></tr>
+    </table>`;
+  return renderKineticsEmailLayout({
+    title: `Sign in to ${theme.fullName}`,
+    preheader: `Your ${theme.fullName} sign-in link`,
+    bodyHtml,
+    brand: theme.brand,
+  });
 }
 
 export function buildMeetingInvitationEmail(
@@ -240,15 +399,33 @@ export function buildMeetingInvitationEmail(
   meetingDate: string,
   meetingLink: string,
   rsvpLink: string,
+  brand?: HubBrand,
 ): string {
-  return `
-    <p>Hi ${attendeeName},</p>
-    <p>You have been invited to the <strong>${circleName}</strong> meeting on <strong>${meetingDate}</strong>.</p>
-    <p>Please let us know whether you can attend. Your response will be saved directly in the Hubs app.</p>
-    <p><a href="${rsvpLink}" style="background:#166534;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;">RSVP to this meeting</a></p>
-    <p><a href="${meetingLink}">Sign in to view the meeting details and agenda</a></p>
-    <p>A calendar file is attached for adding the meeting to your calendar.</p>
-  `;
+  const theme = getEmailBrandTheme(brand);
+  const formattedDate = formatMeetingDateNz(meetingDate);
+  const bodyHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td style="font-size:15px;line-height:1.6;color:#0f172a;padding-bottom:8px;">Hi ${escapeHtml(attendeeName)},</td></tr>
+      <tr><td style="font-size:15px;line-height:1.6;color:#334155;">You have been invited to the <strong style="color:#0f172a;">${escapeHtml(circleName)}</strong> meeting on <strong style="color:#0f172a;">${escapeHtml(formattedDate)}</strong>.</td></tr>
+    </table>
+    ${renderEmailSpacer(16)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td style="font-size:14px;line-height:1.6;color:#475569;">Please let us know whether you can attend. Your response will be saved directly in the Hubs app.</td></tr>
+    </table>
+    ${renderEmailSpacer(20)}
+    ${renderEmailCtaButton(rsvpLink, "RSVP to this meeting", theme, 210)}
+    ${renderEmailSpacer(16)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td style="font-size:14px;line-height:1.6;color:#475569;padding-bottom:8px;"><a href="${escapeHtml(meetingLink)}" style="color:${theme.accentText};font-weight:600;text-decoration:underline;">Sign in to view the meeting details and agenda</a></td></tr>
+      <tr><td style="font-size:13px;line-height:1.55;color:#64748b;">A calendar file is attached for adding the meeting to your calendar.</td></tr>
+    </table>`;
+  return renderKineticsEmailLayout({
+    title: `You're invited: ${circleName} meeting`,
+    preheader: `Invitation to ${circleName} on ${formattedDate}`,
+    bodyHtml,
+    footerNote: `You are receiving this invitation for ${circleName} on ${theme.fullName}.`,
+    brand: theme.brand,
+  });
 }
 
 function escapeHtml(value: string): string {
@@ -268,28 +445,59 @@ export function buildOneOffInvitationEmail(
   eventNotes: string | null,
   customBody: string | null,
   rsvpLink: string,
+  brand?: HubBrand,
 ): string {
+  const theme = getEmailBrandTheme(brand);
+  const formattedDate = formatMeetingDateNz(meetingDate);
   const eventDetails = [
     eventFocus?.trim()
-      ? `<p><strong>Event focus:</strong> ${escapeHtml(eventFocus.trim())}</p>`
+      ? `<tr><td style="font-size:14px;line-height:1.55;color:#334155;padding-bottom:6px;"><strong style="color:#0f172a;">Event focus:</strong> ${escapeHtml(eventFocus.trim())}</td></tr>`
       : "",
     eventNotes?.trim()
-      ? `<p><strong>Event notes:</strong><br />${escapeHtml(eventNotes.trim()).replaceAll("\n", "<br />")}</p>`
+      ? `<tr><td style="font-size:14px;line-height:1.55;color:#334155;"><strong style="color:#0f172a;">Event notes:</strong><br />${escapeHtml(eventNotes.trim()).replaceAll("\n", "<br />")}</td></tr>`
       : "",
   ].join("");
   const message = customBody?.trim()
-    ? `<p>${escapeHtml(customBody).replaceAll("\n", "<br />")}</p>`
+    ? `${renderEmailSpacer(16)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="font-size:14px;line-height:1.6;color:#334155;">${escapeHtml(customBody).replaceAll("\n", "<br />")}</td></tr></table>`
     : "";
 
-  return `
-    <p>Hi ${escapeHtml(attendeeName)},</p>
-    <p>You are invited to <strong>${escapeHtml(circleName)}</strong> on <strong>${escapeHtml(meetingDate)}</strong>.</p>
-    ${eventDetails ? `<p><strong>Event details</strong></p>${eventDetails}` : ""}
+  const detailsPanel = eventDetails
+    ? `${renderEmailSpacer(18)}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${theme.panelBg}" style="width:100%;background-color:${theme.panelBg};background-image:${theme.panelGradient};border:1px solid ${theme.panelBorder};border-radius:12px;border-collapse:separate;box-shadow:${theme.panelShadow};">
+        <tr>
+          <td width="4" bgcolor="${theme.panelLeftBarBg}" style="width:4px;background-color:${theme.panelLeftBarBg};background-image:${theme.panelLeftBarGradient};border-radius:12px 0 0 12px;font-size:1px;line-height:1px;">&nbsp;</td>
+          <td style="padding:16px 20px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr><td style="font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${theme.accentText};padding-bottom:6px;">Event Details</td></tr>
+              ${eventDetails}
+            </table>
+          </td>
+        </tr>
+      </table>`
+    : "";
+
+  const bodyHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td style="font-size:15px;line-height:1.6;color:#0f172a;padding-bottom:8px;">Hi ${escapeHtml(attendeeName)},</td></tr>
+      <tr><td style="font-size:15px;line-height:1.6;color:#334155;">You are invited to <strong style="color:#0f172a;">${escapeHtml(circleName)}</strong> on <strong style="color:#0f172a;">${escapeHtml(formattedDate)}</strong>.</td></tr>
+    </table>
+    ${detailsPanel}
     ${message}
-    <p>Your invitation document and calendar invite are attached.</p>
-    <p>Please let us know whether you can attend:</p>
-    <p><a href="${rsvpLink}" style="background:#1a56db;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;">RSVP to this event</a></p>
-  `;
+    ${renderEmailSpacer(18)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td style="font-size:14px;line-height:1.6;color:#475569;padding-bottom:6px;">Your invitation document and calendar invite are attached.</td></tr>
+      <tr><td style="font-size:14px;line-height:1.6;color:#475569;">Please let us know whether you can attend:</td></tr>
+    </table>
+    ${renderEmailSpacer(18)}
+    ${renderEmailCtaButton(rsvpLink, "RSVP to this event", theme, 200)}`;
+
+  return renderKineticsEmailLayout({
+    title: `Invitation: ${circleName}`,
+    preheader: `You are invited to ${circleName} on ${formattedDate}`,
+    bodyHtml,
+    footerNote: `You are receiving this invitation for ${circleName} on ${theme.fullName}.`,
+    brand: theme.brand,
+  });
 }
 
 function escapeHtmlWithBreaks(value: string): string {
@@ -313,21 +521,23 @@ export interface KineticsEmailLayoutOptions {
   preheader?: string;
   bodyHtml: string;
   footerNote?: string;
+  brand?: HubBrand;
 }
 
 /**
- * Reusable Outlook-safe table-based email layout branded for Kinetics Group
- * Innovation Hubs. Uses inline styles and MSO conditional wrappers for reliable
- * rendering across Outlook desktop, Outlook web, Gmail, and Apple Mail.
+ * Reusable Outlook-safe table-based email layout branded for Kinetics Group or
+ * Kambium Innovation Hubs. Uses inline styles and MSO conditional wrappers for
+ * reliable rendering across Outlook desktop, Outlook web, Gmail, and Apple Mail.
  */
 export function renderKineticsEmailLayout(opts: KineticsEmailLayoutOptions): string {
+  const theme = getEmailBrandTheme(opts.brand);
   const safeTitle = escapeHtml(opts.title);
   const preheaderHtml = opts.preheader
     ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;font-size:1px;line-height:1px;">${escapeHtml(opts.preheader)}</div>`
     : "";
   const footerText = opts.footerNote
     ? escapeHtml(opts.footerNote)
-    : "Sent by Kinetics Group Innovation Hubs.";
+    : `Sent by ${theme.fullName}.`;
 
   return `<!DOCTYPE html>
 <html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
@@ -356,9 +566,9 @@ export function renderKineticsEmailLayout(opts: KineticsEmailLayoutOptions): str
     }
   </style>
 </head>
-<body style="margin:0;padding:0;background-color:#eaf0ec;background-image:linear-gradient(155deg,#e3ece6 0%,#edf3f6 52%,#e5efe9 100%);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2937;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
+<body style="margin:0;padding:0;background-color:${theme.canvasBg};background-image:${theme.canvasGradient};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2937;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
   ${preheaderHtml}
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eaf0ec" style="background-color:#eaf0ec;background-image:linear-gradient(155deg,#e3ece6 0%,#edf3f6 52%,#e5efe9 100%);margin:0;padding:0;width:100%;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${theme.canvasBg}" style="background-color:${theme.canvasBg};background-image:${theme.canvasGradient};margin:0;padding:0;width:100%;">
     <tr>
       <td align="center" style="padding:32px 16px;">
         <!--[if mso]>
@@ -366,21 +576,21 @@ export function renderKineticsEmailLayout(opts: KineticsEmailLayoutOptions): str
           <tr>
             <td>
         <![endif]-->
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:600px;width:100%;background-color:#ffffff;background-color:rgba(255,255,255,0.92);border:1px solid #d5e2da;border-radius:16px;overflow:hidden;border-collapse:separate;box-shadow:0 20px 44px -16px rgba(15,42,26,0.16),0 2px 8px rgba(15,42,26,0.06);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:600px;width:100%;background-color:#ffffff;background-color:rgba(255,255,255,0.92);border:1px solid ${theme.cardBorder};border-radius:16px;overflow:hidden;border-collapse:separate;box-shadow:${theme.cardShadow};backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);">
           <tr>
-            <td bgcolor="#84cc16" style="background-color:#84cc16;background-image:linear-gradient(90deg,#84cc16 0%,#bef264 55%,#4ade80 100%);height:4px;line-height:4px;font-size:4px;">&nbsp;</td>
+            <td bgcolor="${theme.topBarBg}" style="background-color:${theme.topBarBg};background-image:${theme.topBarGradient};height:4px;line-height:4px;font-size:4px;">&nbsp;</td>
           </tr>
           <tr>
-            <td bgcolor="#14532d" style="background-color:#14532d;background-image:linear-gradient(135deg,#0d381e 0%,#14532d 55%,#1b6b3a 100%);padding:24px 32px;">
+            <td bgcolor="${theme.headerBg}" style="background-color:${theme.headerBg};background-image:${theme.headerGradient};padding:24px 32px;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td style="padding-bottom:6px;">
-                    <span style="display:inline-block;padding:3px 10px;border-radius:999px;background-color:#1e6639;background-color:rgba(255,255,255,0.12);border:1px solid rgba(190,242,100,0.28);font-size:10px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;color:#d9f99d;line-height:1.4;">Kinetics Group</span>
+                    <span style="display:inline-block;padding:3px 10px;border-radius:999px;background-color:${theme.pillBg};background-color:rgba(255,255,255,0.12);border:1px solid ${theme.pillBorder};font-size:10px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;color:${theme.pillColor};line-height:1.4;">${escapeHtml(theme.orgName)}</span>
                   </td>
                 </tr>
                 <tr>
                   <td style="font-size:22px;font-weight:700;letter-spacing:-0.3px;color:#ffffff;line-height:1.25;">
-                    Innovation Hubs
+                    ${escapeHtml(theme.productName)}
                   </td>
                 </tr>
               </table>
@@ -392,7 +602,7 @@ export function renderKineticsEmailLayout(opts: KineticsEmailLayoutOptions): str
             </td>
           </tr>
           <tr>
-            <td bgcolor="#f4f8f5" style="background-color:#f4f8f5;background-color:rgba(244,248,245,0.85);border-top:1px solid #e2ebe5;padding:16px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#64748b;">
+            <td bgcolor="${theme.footerBg}" style="background-color:${theme.footerBg};border-top:1px solid ${theme.footerBorder};padding:16px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#64748b;">
               ${footerText}
             </td>
           </tr>
@@ -414,6 +624,7 @@ export interface ReminderEmailOptions {
   agenda?: AgendaSummaryItem[];
   hasCalendarInvite?: boolean;
   durationMinutes?: number | null;
+  brand?: HubBrand;
 }
 
 function getGoalStatusBadgeStyle(status: string): { bg: string; color: string; border: string } {
@@ -436,6 +647,7 @@ export function buildReminderEmail(
   openGoals: Array<{ timeframe: string; status: string; comments: string | null }>,
   options: ReminderEmailOptions = {},
 ): string {
+  const theme = getEmailBrandTheme(options.brand);
   const formattedDate = formatMeetingDateNz(meetingDate);
   const safeAttendeeName = escapeHtml(attendeeName);
   const safeCircleName = escapeHtml(circleName);
@@ -448,21 +660,18 @@ export function buildReminderEmail(
       ? ` &middot; ${options.durationMinutes} min`
       : "";
 
-  const spacerRow = (height: number) =>
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="${height}" style="height:${height}px;line-height:${height}px;font-size:1px;">&nbsp;</td></tr></table>`;
-
   const calendarNoteHtml = options.hasCalendarInvite
-    ? `<tr><td style="padding-top:10px;font-size:13px;line-height:1.45;color:#166534;font-weight:500;">A calendar invite (meeting.ics) is attached to this email.</td></tr>`
+    ? `<tr><td style="padding-top:10px;font-size:13px;line-height:1.45;color:${theme.accentText};font-weight:500;">A calendar invite (meeting.ics) is attached to this email.</td></tr>`
     : "";
 
   const meetingCardHtml = `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f1f8f4" style="width:100%;background-color:#f1f8f4;background-image:linear-gradient(135deg,rgba(240,249,244,0.96) 0%,rgba(235,245,249,0.9) 100%);border:1px solid #cce0d3;border-radius:12px;border-collapse:separate;box-shadow:inset 0 1px 0 rgba(255,255,255,0.9),0 6px 18px -10px rgba(20,83,45,0.18);">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${theme.panelBg}" style="width:100%;background-color:${theme.panelBg};background-image:${theme.panelGradient};border:1px solid ${theme.panelBorder};border-radius:12px;border-collapse:separate;box-shadow:${theme.panelShadow};">
       <tr>
-        <td width="4" bgcolor="#186d37" style="width:4px;background-color:#186d37;background-image:linear-gradient(180deg,#22c55e 0%,#15803d 100%);border-radius:12px 0 0 12px;font-size:1px;line-height:1px;">&nbsp;</td>
+        <td width="4" bgcolor="${theme.panelLeftBarBg}" style="width:4px;background-color:${theme.panelLeftBarBg};background-image:${theme.panelLeftBarGradient};border-radius:12px 0 0 12px;font-size:1px;line-height:1px;">&nbsp;</td>
         <td style="padding:18px 20px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr>
-              <td style="font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#15803d;line-height:1.3;padding-bottom:6px;">Upcoming Meeting</td>
+              <td style="font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${theme.accentText};line-height:1.3;padding-bottom:6px;">Upcoming Meeting</td>
             </tr>
             <tr>
               <td style="font-size:18px;font-weight:700;letter-spacing:-0.2px;color:#0f172a;line-height:1.3;padding-bottom:4px;">${safeCircleName}</td>
@@ -486,19 +695,19 @@ export function buildReminderEmail(
           <td style="font-size:13px;color:#64748b;padding-bottom:12px;line-height:1.5;">Here are your current open goals to review ahead of the session:</td>
         </tr>
       </table>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#fbfdfb" style="border-collapse:separate;width:100%;background-color:#fbfdfb;background-color:rgba(248,251,249,0.9);border:1px solid #dde7e1;border-radius:12px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,0.95);">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${theme.subtleCardBg}" style="border-collapse:separate;width:100%;background-color:${theme.subtleCardBg};border:1px solid ${theme.subtleCardBorder};border-radius:12px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,0.95);">
         <thead>
-          <tr bgcolor="#f2f7f4" style="background-color:#f2f7f4;">
-            <th align="left" style="padding:10px 14px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#475569;border-bottom:1px solid #dde7e1;">Timeframe</th>
-            <th align="left" style="padding:10px 14px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#475569;border-bottom:1px solid #dde7e1;">Status</th>
-            <th align="left" style="padding:10px 14px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#475569;border-bottom:1px solid #dde7e1;">Comments</th>
+          <tr bgcolor="${theme.tableHeaderBg}" style="background-color:${theme.tableHeaderBg};">
+            <th align="left" style="padding:10px 14px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#475569;border-bottom:1px solid ${theme.subtleCardBorder};">Timeframe</th>
+            <th align="left" style="padding:10px 14px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#475569;border-bottom:1px solid ${theme.subtleCardBorder};">Status</th>
+            <th align="left" style="padding:10px 14px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#475569;border-bottom:1px solid ${theme.subtleCardBorder};">Comments</th>
           </tr>
         </thead>
         <tbody>
           ${openGoals
             .map((goal, index) => {
               const badge = getGoalStatusBadgeStyle(goal.status);
-              const borderBottom = index < openGoals.length - 1 ? "border-bottom:1px solid #e7efea;" : "";
+              const borderBottom = index < openGoals.length - 1 ? `border-bottom:1px solid ${theme.tableDivider};` : "";
               const commentsHtml = goal.comments?.trim()
                 ? escapeHtmlWithBreaks(goal.comments.trim())
                 : `<span style="color:#94a3b8;">&mdash;</span>`;
@@ -519,7 +728,7 @@ export function buildReminderEmail(
           <td style="font-size:14px;font-weight:700;letter-spacing:-0.1px;color:#0f172a;padding-bottom:10px;">Your open goals</td>
         </tr>
       </table>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f6f9f7" style="width:100%;background-color:#f6f9f7;background-color:rgba(246,249,247,0.88);border:1px solid #dfe8e2;border-radius:12px;border-collapse:separate;box-shadow:inset 0 1px 0 rgba(255,255,255,0.9);">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${theme.subtleCardBg}" style="width:100%;background-color:${theme.subtleCardBg};border:1px solid ${theme.subtleCardBorder};border-radius:12px;border-collapse:separate;box-shadow:inset 0 1px 0 rgba(255,255,255,0.9);">
         <tr>
           <td style="padding:16px 18px;font-size:14px;line-height:1.6;color:#475569;">
             You don&rsquo;t have any open goals recorded right now. Before we meet, take a moment to think about what you&rsquo;d like to focus on next &mdash; you can add or update goals anytime in the Hubs app.
@@ -529,17 +738,17 @@ export function buildReminderEmail(
 
   const agendaSectionHtml = agenda.length > 0
     ? `
-      ${spacerRow(22)}
+      ${renderEmailSpacer(22)}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr>
           <td style="font-size:14px;font-weight:700;letter-spacing:-0.1px;color:#0f172a;padding-bottom:10px;">Agenda preview</td>
         </tr>
       </table>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#fbfdfb" style="border-collapse:separate;width:100%;background-color:#fbfdfb;background-color:rgba(248,251,249,0.9);border:1px solid #dde7e1;border-radius:12px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,0.95);">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${theme.subtleCardBg}" style="border-collapse:separate;width:100%;background-color:${theme.subtleCardBg};border:1px solid ${theme.subtleCardBorder};border-radius:12px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,0.95);">
         <tbody>
           ${agenda
             .map((item, index) => {
-              const borderBottom = index < agenda.length - 1 ? "border-bottom:1px solid #e7efea;" : "";
+              const borderBottom = index < agenda.length - 1 ? `border-bottom:1px solid ${theme.tableDivider};` : "";
               const metaParts: string[] = [];
               if (item.durationMinutes) metaParts.push(`${item.durationMinutes} min`);
               if (item.presenter?.trim()) metaParts.push(escapeHtml(item.presenter.trim()));
@@ -550,7 +759,7 @@ export function buildReminderEmail(
                 ? `<div style="font-size:13px;color:#475569;margin-top:4px;line-height:1.45;">${escapeHtmlWithBreaks(item.description.trim())}</div>`
                 : "";
               return `<tr>
-                <td valign="top" width="30" style="padding:11px 8px 11px 14px;${borderBottom}font-size:13px;font-weight:700;color:#15803d;">${item.position}.</td>
+                <td valign="top" width="30" style="padding:11px 8px 11px 14px;${borderBottom}font-size:13px;font-weight:700;color:${theme.accentText};">${item.position}.</td>
                 <td valign="top" style="padding:11px 14px 11px 4px;${borderBottom}">
                   <div style="font-size:14px;font-weight:600;color:#0f172a;line-height:1.4;">${escapeHtml(item.title)}</div>
                   ${metaHtml}
@@ -564,29 +773,7 @@ export function buildReminderEmail(
     : "";
 
   const ctaSectionHtml = safeAppUrl
-    ? `
-      ${spacerRow(24)}
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-        <tr>
-          <td align="left">
-            <!--[if mso]>
-            <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${escapeHtml(safeAppUrl)}" style="height:44px;v-text-anchor:middle;width:220px;" arcsize="23%" strokecolor="#15803d" fillcolor="#166534">
-              <w:anchorlock/>
-              <center style="color:#ffffff;font-family:'Segoe UI',Arial,sans-serif;font-size:14px;font-weight:bold;">Open Innovation Hubs</center>
-            </v:roundrect>
-            <![endif]-->
-            <!--[if !mso]><!-- -->
-            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-              <tr>
-                <td align="center" bgcolor="#166534" style="border-radius:10px;background-color:#166534;background-image:linear-gradient(135deg,#15803d 0%,#166534 100%);border:1px solid #15803d;box-shadow:0 8px 20px -6px rgba(20,83,45,0.45);">
-                  <a class="kinetics-cta" href="${escapeHtml(safeAppUrl)}" target="_blank" style="display:inline-block;padding:12px 26px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;line-height:1.2;color:#ffffff !important;text-decoration:none !important;white-space:nowrap;border-radius:10px;"><span style="color:#ffffff !important;text-decoration:none !important;">Open Innovation Hubs</span></a>
-                </td>
-              </tr>
-            </table>
-            <!--<![endif]-->
-          </td>
-        </tr>
-      </table>`
+    ? `${renderEmailSpacer(24)}${renderEmailCtaButton(safeAppUrl, "Open Innovation Hubs", theme, 220)}`
     : "";
 
   const bodyHtml = `
@@ -598,13 +785,13 @@ export function buildReminderEmail(
         <td style="font-size:15px;line-height:1.6;color:#334155;">This is a reminder for your upcoming <strong style="color:#0f172a;">${safeCircleName}</strong> session.</td>
       </tr>
     </table>
-    ${spacerRow(20)}
+    ${renderEmailSpacer(20)}
     ${meetingCardHtml}
-    ${spacerRow(22)}
+    ${renderEmailSpacer(22)}
     ${goalsSectionHtml}
     ${agendaSectionHtml}
     ${ctaSectionHtml}
-    ${spacerRow(22)}
+    ${renderEmailSpacer(22)}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       <tr>
         <td style="font-size:15px;line-height:1.6;color:#334155;">See you there!</td>
@@ -615,7 +802,8 @@ export function buildReminderEmail(
     title: `Upcoming ${circleName} Meeting Reminder`,
     preheader: `${circleName} meeting on ${formattedDate}`,
     bodyHtml,
-    footerNote: `You are receiving this reminder as a member of ${circleName} on Kinetics Group Innovation Hubs.`,
+    footerNote: `You are receiving this reminder as a member of ${circleName} on ${theme.fullName}.`,
+    brand: theme.brand,
   });
 }
 
@@ -811,40 +999,54 @@ export function buildRsvpConfirmationEmail(
   circleName: string,
   meetingDate: string,
   agenda: AgendaSummaryItem[],
+  brand?: HubBrand,
 ): string {
+  const theme = getEmailBrandTheme(brand);
+  const formattedDate = formatMeetingDateNz(meetingDate);
   const agendaRows = agenda
     .map(
-      (a) => `<tr>
-      <td style="padding:8px;border-bottom:1px solid #e5e7eb">${a.position}</td>
-      <td style="padding:8px;border-bottom:1px solid #e5e7eb">${a.title}${a.description ? `<br/><span style="color:#6b7280;font-size:12px">${a.description}</span>` : ""}</td>
-      <td style="padding:8px;border-bottom:1px solid #e5e7eb">${a.durationMinutes ? `${a.durationMinutes} min` : ""}</td>
-      <td style="padding:8px;border-bottom:1px solid #e5e7eb">${a.presenter ?? ""}</td>
+      (a, idx) => `<tr>
+      <td style="padding:10px 12px;${idx < agenda.length - 1 ? `border-bottom:1px solid ${theme.tableDivider};` : ""}font-size:13px;font-weight:700;color:${theme.accentText};">${a.position}</td>
+      <td style="padding:10px 12px;${idx < agenda.length - 1 ? `border-bottom:1px solid ${theme.tableDivider};` : ""}font-size:14px;color:#0f172a;">${escapeHtml(a.title)}${a.description ? `<br/><span style="color:#64748b;font-size:12px">${escapeHtml(a.description)}</span>` : ""}</td>
+      <td style="padding:10px 12px;${idx < agenda.length - 1 ? `border-bottom:1px solid ${theme.tableDivider};` : ""}font-size:13px;color:#475569;white-space:nowrap;">${a.durationMinutes ? `${a.durationMinutes} min` : ""}</td>
+      <td style="padding:10px 12px;${idx < agenda.length - 1 ? `border-bottom:1px solid ${theme.tableDivider};` : ""}font-size:13px;color:#475569;">${escapeHtml(a.presenter ?? "")}</td>
     </tr>`,
     )
     .join("");
 
   const agendaSection = agenda.length
-    ? `<p>Here's what we'll cover:</p>
-    <table style="border-collapse:collapse;width:100%">
+    ? `${renderEmailSpacer(18)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="font-size:14px;font-weight:700;color:#0f172a;padding-bottom:10px;">Here&rsquo;s what we&rsquo;ll cover</td></tr></table>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${theme.subtleCardBg}" style="border-collapse:separate;width:100%;background-color:${theme.subtleCardBg};border:1px solid ${theme.subtleCardBorder};border-radius:12px;overflow:hidden;">
       <thead>
-        <tr style="background:#f3f4f6">
-          <th style="padding:8px;text-align:left">#</th>
-          <th style="padding:8px;text-align:left">Topic</th>
-          <th style="padding:8px;text-align:left">Time</th>
-          <th style="padding:8px;text-align:left">Presenter</th>
+        <tr bgcolor="${theme.tableHeaderBg}" style="background-color:${theme.tableHeaderBg};">
+          <th align="left" style="padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;border-bottom:1px solid ${theme.subtleCardBorder};">#</th>
+          <th align="left" style="padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;border-bottom:1px solid ${theme.subtleCardBorder};">Topic</th>
+          <th align="left" style="padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;border-bottom:1px solid ${theme.subtleCardBorder};">Time</th>
+          <th align="left" style="padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;border-bottom:1px solid ${theme.subtleCardBorder};">Presenter</th>
         </tr>
       </thead>
       <tbody>${agendaRows}</tbody>
     </table>`
-    : `<p>The agenda will be shared soon.</p>`;
+    : `${renderEmailSpacer(14)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="font-size:14px;color:#475569;">The agenda will be shared soon.</td></tr></table>`;
 
-  return `
-    <p>Hi ${attendeeName},</p>
-    <p>You're confirmed for the <strong>${circleName}</strong> meeting on <strong>${meetingDate}</strong>.</p>
-    <p>We've attached a calendar invite so you can add it to your calendar.</p>
+  const bodyHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td style="font-size:15px;line-height:1.6;color:#0f172a;padding-bottom:8px;">Hi ${escapeHtml(attendeeName)},</td></tr>
+      <tr><td style="font-size:15px;line-height:1.6;color:#334155;padding-bottom:8px;">You&rsquo;re confirmed for the <strong style="color:#0f172a;">${escapeHtml(circleName)}</strong> meeting on <strong style="color:#0f172a;">${escapeHtml(formattedDate)}</strong>.</td></tr>
+      <tr><td style="font-size:14px;line-height:1.6;color:#475569;">We&rsquo;ve attached a calendar invite so you can add it to your calendar.</td></tr>
+    </table>
     ${agendaSection}
-    <p>See you there!</p>
-  `;
+    ${renderEmailSpacer(20)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="font-size:15px;color:#334155;">See you there!</td></tr></table>`;
+
+  return renderKineticsEmailLayout({
+    title: `Confirmed: ${circleName} meeting`,
+    preheader: `You're confirmed for ${circleName} on ${formattedDate}`,
+    bodyHtml,
+    footerNote: `You are receiving this confirmation for ${circleName} on ${theme.fullName}.`,
+    brand: theme.brand,
+  });
 }
 
 export function buildMeetingRescheduledEmail(
@@ -852,40 +1054,54 @@ export function buildMeetingRescheduledEmail(
   circleName: string,
   meetingDate: string,
   agenda: AgendaSummaryItem[],
+  brand?: HubBrand,
 ): string {
+  const theme = getEmailBrandTheme(brand);
+  const formattedDate = formatMeetingDateNz(meetingDate);
   const agendaRows = agenda
     .map(
-      (a) => `<tr>
-      <td style="padding:8px;border-bottom:1px solid #e5e7eb">${a.position}</td>
-      <td style="padding:8px;border-bottom:1px solid #e5e7eb">${a.title}${a.description ? `<br/><span style="color:#6b7280;font-size:12px">${a.description}</span>` : ""}</td>
-      <td style="padding:8px;border-bottom:1px solid #e5e7eb">${a.durationMinutes ? `${a.durationMinutes} min` : ""}</td>
-      <td style="padding:8px;border-bottom:1px solid #e5e7eb">${a.presenter ?? ""}</td>
+      (a, idx) => `<tr>
+      <td style="padding:10px 12px;${idx < agenda.length - 1 ? `border-bottom:1px solid ${theme.tableDivider};` : ""}font-size:13px;font-weight:700;color:${theme.accentText};">${a.position}</td>
+      <td style="padding:10px 12px;${idx < agenda.length - 1 ? `border-bottom:1px solid ${theme.tableDivider};` : ""}font-size:14px;color:#0f172a;">${escapeHtml(a.title)}${a.description ? `<br/><span style="color:#64748b;font-size:12px">${escapeHtml(a.description)}</span>` : ""}</td>
+      <td style="padding:10px 12px;${idx < agenda.length - 1 ? `border-bottom:1px solid ${theme.tableDivider};` : ""}font-size:13px;color:#475569;white-space:nowrap;">${a.durationMinutes ? `${a.durationMinutes} min` : ""}</td>
+      <td style="padding:10px 12px;${idx < agenda.length - 1 ? `border-bottom:1px solid ${theme.tableDivider};` : ""}font-size:13px;color:#475569;">${escapeHtml(a.presenter ?? "")}</td>
     </tr>`,
     )
     .join("");
 
   const agendaSection = agenda.length
-    ? `<p>Here's what we'll cover:</p>
-    <table style="border-collapse:collapse;width:100%">
+    ? `${renderEmailSpacer(18)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="font-size:14px;font-weight:700;color:#0f172a;padding-bottom:10px;">Here&rsquo;s what we&rsquo;ll cover</td></tr></table>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${theme.subtleCardBg}" style="border-collapse:separate;width:100%;background-color:${theme.subtleCardBg};border:1px solid ${theme.subtleCardBorder};border-radius:12px;overflow:hidden;">
       <thead>
-        <tr style="background:#f3f4f6">
-          <th style="padding:8px;text-align:left">#</th>
-          <th style="padding:8px;text-align:left">Topic</th>
-          <th style="padding:8px;text-align:left">Time</th>
-          <th style="padding:8px;text-align:left">Presenter</th>
+        <tr bgcolor="${theme.tableHeaderBg}" style="background-color:${theme.tableHeaderBg};">
+          <th align="left" style="padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;border-bottom:1px solid ${theme.subtleCardBorder};">#</th>
+          <th align="left" style="padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;border-bottom:1px solid ${theme.subtleCardBorder};">Topic</th>
+          <th align="left" style="padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;border-bottom:1px solid ${theme.subtleCardBorder};">Time</th>
+          <th align="left" style="padding:10px 12px;font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;border-bottom:1px solid ${theme.subtleCardBorder};">Presenter</th>
         </tr>
       </thead>
       <tbody>${agendaRows}</tbody>
     </table>`
-    : `<p>The agenda will be shared soon.</p>`;
+    : `${renderEmailSpacer(14)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="font-size:14px;color:#475569;">The agenda will be shared soon.</td></tr></table>`;
 
-  return `
-    <p>Hi ${attendeeName},</p>
-    <p>The <strong>${circleName}</strong> meeting has been <strong>rescheduled</strong>. It will now take place on <strong>${meetingDate}</strong>.</p>
-    <p>We've attached an updated calendar invite — your existing calendar entry will be updated automatically.</p>
+  const bodyHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td style="font-size:15px;line-height:1.6;color:#0f172a;padding-bottom:8px;">Hi ${escapeHtml(attendeeName)},</td></tr>
+      <tr><td style="font-size:15px;line-height:1.6;color:#334155;padding-bottom:8px;">The <strong style="color:#0f172a;">${escapeHtml(circleName)}</strong> meeting has been <strong style="color:#0f172a;">rescheduled</strong>. It will now take place on <strong style="color:#0f172a;">${escapeHtml(formattedDate)}</strong>.</td></tr>
+      <tr><td style="font-size:14px;line-height:1.6;color:#475569;">We&rsquo;ve attached an updated calendar invite &mdash; your existing calendar entry will be updated automatically.</td></tr>
+    </table>
     ${agendaSection}
-    <p>See you there!</p>
-  `;
+    ${renderEmailSpacer(20)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="font-size:15px;color:#334155;">See you there!</td></tr></table>`;
+
+  return renderKineticsEmailLayout({
+    title: `Rescheduled: ${circleName} meeting`,
+    preheader: `${circleName} rescheduled to ${formattedDate}`,
+    bodyHtml,
+    footerNote: `You are receiving this update for ${circleName} on ${theme.fullName}.`,
+    brand: theme.brand,
+  });
 }
 
 export function buildSurveyEmail(
@@ -893,12 +1109,28 @@ export function buildSurveyEmail(
   circleName: string,
   surveyLink: string,
   questions: string[],
+  brand?: HubBrand,
 ): string {
-  const qList = questions.map((q, i) => `<li>${i + 1}. ${q}</li>`).join("");
-  return `
-    <p>Hi ${attendeeName},</p>
-    <p>Thank you for attending the <strong>${circleName}</strong> meeting. Please take a moment to share your feedback.</p>
-    <ul>${qList}</ul>
-    <p><a href="${surveyLink}" style="background:#1a56db;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;">Complete Survey</a></p>
-  `;
+  const theme = getEmailBrandTheme(brand);
+  const qList = questions
+    .map(
+      (q, i) => `<tr><td style="padding:8px 14px;${i < questions.length - 1 ? `border-bottom:1px solid ${theme.tableDivider};` : ""}font-size:14px;color:#334155;line-height:1.5;"><strong style="color:${theme.accentText};">${i + 1}.</strong> ${escapeHtml(q)}</td></tr>`,
+    )
+    .join("");
+  const bodyHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td style="font-size:15px;line-height:1.6;color:#0f172a;padding-bottom:8px;">Hi ${escapeHtml(attendeeName)},</td></tr>
+      <tr><td style="font-size:15px;line-height:1.6;color:#334155;">Thank you for attending the <strong style="color:#0f172a;">${escapeHtml(circleName)}</strong> meeting. Please take a moment to share your feedback.</td></tr>
+    </table>
+    ${questions.length > 0 ? `${renderEmailSpacer(18)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${theme.subtleCardBg}" style="border-collapse:separate;width:100%;background-color:${theme.subtleCardBg};border:1px solid ${theme.subtleCardBorder};border-radius:12px;overflow:hidden;"><tbody>${qList}</tbody></table>` : ""}
+    ${renderEmailSpacer(22)}
+    ${renderEmailCtaButton(surveyLink, "Complete Survey", theme, 190)}`;
+
+  return renderKineticsEmailLayout({
+    title: `${circleName} — Post-Meeting Feedback`,
+    preheader: `Share your feedback from ${circleName}`,
+    bodyHtml,
+    footerNote: `You are receiving this survey as a member of ${circleName} on ${theme.fullName}.`,
+    brand: theme.brand,
+  });
 }

@@ -1730,6 +1730,10 @@ components:
           type: string
           enum: [monthly, quarterly, one-off]
           description: Recurrence for the Hub, or one-off for a single event
+        brand:
+          type: string
+          enum: [kinetics, kambium]
+          description: Brand theme for the Hub UI and outbound emails
         status:
           type: string
         createdAt:
@@ -1753,6 +1757,10 @@ components:
           type: string
           enum: [monthly, quarterly, one-off]
           description: Recurrence for the Hub, or one-off for a single event
+        brand:
+          type: string
+          enum: [kinetics, kambium]
+          description: Brand theme for the Hub UI and outbound emails
         status:
           type: string
         registrationDescription:
@@ -1769,6 +1777,10 @@ components:
           type: string
           enum: [monthly, quarterly, one-off]
           description: Recurrence for the Hub, or one-off for a single event
+        brand:
+          type: string
+          enum: [kinetics, kambium]
+          description: Brand theme for the Hub UI and outbound emails
         status:
           type: string
         registrationDescription:
@@ -1803,6 +1815,9 @@ components:
         cadence:
           type: string
           enum: [monthly, quarterly]
+        brand:
+          type: string
+          enum: [kinetics, kambium]
         description:
           type: ["string", "null"]
         registrationOpen:
@@ -2176,6 +2191,9 @@ components:
           type: integer
         circleName:
           type: string
+        brand:
+          type: string
+          enum: [kinetics, kambium]
         date:
           type: string
         invitationBody:
@@ -2200,6 +2218,9 @@ components:
           type: integer
         circleName:
           type: string
+        brand:
+          type: string
+          enum: [kinetics, kambium]
         date:
           type: string
         attendeeName:

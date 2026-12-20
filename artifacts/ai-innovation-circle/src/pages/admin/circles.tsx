@@ -7,7 +7,9 @@ import {
   useCreateHubRegistrationLink,
   getGetHubRegistrationLinkQueryKey,
   getListCirclesQueryKey,
+  type CircleInputBrand,
   type CircleInputCadence,
+  type CircleUpdateBrand,
   type CircleUpdateCadence,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -38,6 +40,7 @@ type Circle = {
   id: number;
   name: string;
   cadence: string;
+  brand?: "kinetics" | "kambium";
   status: string;
   memberCount?: number;
   registrationDescription?: string | null;
@@ -46,6 +49,12 @@ type Circle = {
 };
 
 const CADENCES = ["monthly", "quarterly", "one-off"] as const;
+const BRANDS = [
+  { value: "kinetics", label: "Kinetics Group", swatch: "#14532d", accent: "#84cc16" },
+  { value: "kambium", label: "Kambium", swatch: "#073772", accent: "#f4801f" },
+] as const;
+
+const brandLabel = (brand?: string) => (brand === "kambium" ? "Kambium" : "Kinetics Group");
 
 const cadenceLabel = (cadence: string) =>
   cadence === "one-off" ? "One-off event" : cadence.charAt(0).toUpperCase() + cadence.slice(1);
@@ -82,6 +91,7 @@ export default function AdminCircles() {
         data: {
           name: (fd.get("name") as string).trim(),
           cadence: fd.get("cadence") as CircleInputCadence,
+          brand: (fd.get("brand") as CircleInputBrand) || "kinetics",
           status: fd.get("status") as string,
         },
       },
@@ -104,6 +114,7 @@ export default function AdminCircles() {
         data: {
           name: (fd.get("name") as string).trim(),
           cadence: fd.get("cadence") as CircleUpdateCadence,
+          brand: (fd.get("brand") as CircleUpdateBrand) || "kinetics",
           status: fd.get("status") as string,
           ...(editing.cadence !== "one-off" ? {
             registrationOpen: fd.get("registrationOpen") === "on",
@@ -202,6 +213,15 @@ export default function AdminCircles() {
                 </p>
               </div>
               <div className="space-y-2">
+                <Label htmlFor="brand">Meeting driven by</Label>
+                <select name="brand" id="brand" defaultValue="kinetics" className="w-full border rounded-md px-3 py-2 text-sm" data-testid="create-hub-brand">
+                  {BRANDS.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  Controls the app color palette, logo, and outbound email branding for this Hub.
+                </p>
+              </div>
+              <div className="space-y-2">
                 <Label htmlFor="status">Status</Label>
                 <select name="status" id="status" defaultValue="active" className="w-full border rounded-md px-3 py-2 text-sm capitalize" data-testid="create-hub-status">
                   <option value="active">Active</option>
@@ -236,6 +256,20 @@ export default function AdminCircles() {
                     <div className="flex items-center gap-2">
                       <p className="font-semibold text-lg">{c.name}</p>
                       <Badge variant={c.status === "active" ? "default" : "secondary"} className="capitalize">{c.status}</Badge>
+                      <Badge
+                        variant="outline"
+                        className={
+                          c.brand === "kambium"
+                            ? "gap-1.5 border-[#073772]/30 bg-[#073772]/5 text-[#073772]"
+                            : "gap-1.5 border-[#14532d]/30 bg-[#14532d]/5 text-[#14532d]"
+                        }
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: c.brand === "kambium" ? "#f4801f" : "#84cc16" }}
+                        />
+                        {brandLabel(c.brand)}
+                      </Badge>
                       {c.cadence === "one-off" && (
                         <Badge variant="outline" className="gap-1 border-primary/30 text-primary">
                           <Sparkles className="h-3 w-3" /> One-off event Hub
@@ -289,6 +323,15 @@ export default function AdminCircles() {
                   <select name="cadence" id="edit-cadence" defaultValue={editing.cadence} className="w-full border rounded-md px-3 py-2 text-sm capitalize" data-testid="edit-hub-cadence">
                     {CADENCES.map((c) => <option key={c} value={c}>{cadenceLabel(c)}</option>)}
                   </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-brand">Meeting driven by</Label>
+                  <select name="brand" id="edit-brand" defaultValue={editing.brand ?? "kinetics"} className="w-full border rounded-md px-3 py-2 text-sm" data-testid="edit-hub-brand">
+                    {BRANDS.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
+                  </select>
+                  <p className="text-xs text-muted-foreground">
+                    Switching to Kambium updates the Hub&rsquo;s theme palette, logo, and outbound emails to Kambium branding.
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="edit-status">Status</Label>

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useGetOneOffRsvp, useSetOneOffRsvp, getGetOneOffRsvpQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -5,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, Check, X, Calendar as CalendarIcon, CheckCircle2 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
+import { KineticsLogo } from "@/components/KineticsLogo";
 
 export default function OneOffRsvpPage({ token }: { token: string }) {
   const { data: rsvp, isLoading, isError, error } = useGetOneOffRsvp(token, {
@@ -17,6 +19,14 @@ export default function OneOffRsvpPage({ token }: { token: string }) {
   const setRsvp = useSetOneOffRsvp();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+
+  useEffect(() => {
+    if (!rsvp?.brand) return;
+    document.documentElement.dataset.brand = rsvp.brand === "kambium" ? "kambium" : "kinetics";
+    return () => {
+      delete document.documentElement.dataset.brand;
+    };
+  }, [rsvp?.brand]);
 
   if (isLoading) {
     return (
@@ -57,6 +67,9 @@ export default function OneOffRsvpPage({ token }: { token: string }) {
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 sm:p-8">
       <Card className="max-w-xl w-full shadow-lg border-t-4 border-t-primary">
         <CardHeader className="space-y-4">
+          <div className="flex items-center justify-between">
+            <KineticsLogo className="h-7 w-auto" brand={rsvp.brand} />
+          </div>
           <div className="space-y-1">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">{rsvp.circleName}</h1>
             <CardDescription className="text-base">You are invited to an upcoming event.</CardDescription>

@@ -26,6 +26,7 @@ import {
   buildMeetingInvitationEmail,
   buildOneOffInvitationEmail,
   GraphRateLimitError,
+  normalizeHubBrand,
   type AgendaSummaryItem,
 } from "../lib/email";
 import { getApplicationUrl } from "../lib/magic-link";
@@ -72,7 +73,12 @@ function matchesInvitationHash(tokenHash: string) {
 
 async function getMeetingCircle(meeting: typeof meetingsTable.$inferSelect) {
   const [circle] = await db
-    .select({ id: circlesTable.id, name: circlesTable.name, cadence: circlesTable.cadence })
+    .select({
+      id: circlesTable.id,
+      name: circlesTable.name,
+      cadence: circlesTable.cadence,
+      brand: circlesTable.brand,
+    })
     .from(circlesTable)
     .where(eq(circlesTable.id, meeting.circleId));
   return circle ?? null;
@@ -906,6 +912,7 @@ async function sendMeetingInvitationEmails(
           meeting.date,
           meetingLink,
           `${applicationUrl}/meeting-rsvp/${invitationToken}`,
+          normalizeHubBrand(circle?.brand),
         ),
         attachments: icsContent
           ? [{ filename: "meeting.ics", content: icsContent, contentType: "text/calendar; method=REQUEST" }]
@@ -1075,6 +1082,7 @@ async function sendOneOffInvitationEmails(
           meeting.notes,
           meeting.invitationBody,
           rsvpLink,
+          normalizeHubBrand(circle.brand),
         ),
         attachments: [
           {
@@ -1417,6 +1425,7 @@ async function findOneOffRsvp(token: string) {
       meetingId: meetingsTable.id,
       meetingDate: meetingsTable.date,
       circleName: circlesTable.name,
+      circleBrand: circlesTable.brand,
       circleCadence: circlesTable.cadence,
       invitationBody: meetingsTable.invitationBody,
     })
@@ -1437,6 +1446,7 @@ async function findRecurringMeetingRsvp(token: string) {
       meetingId: meetingsTable.id,
       meetingDate: meetingsTable.date,
       circleName: circlesTable.name,
+      circleBrand: circlesTable.brand,
       circleCadence: circlesTable.cadence,
     })
     .from(meetingInviteesTable)
@@ -1460,6 +1470,7 @@ async function serializeRecurringMeetingRsvp(
   return {
     meetingId: invitation.meetingId,
     circleName: invitation.circleName,
+    brand: normalizeHubBrand(invitation.circleBrand),
     date: invitation.meetingDate,
     attendeeName: invitation.attendeeName,
     status: response?.status ?? "no_response",
@@ -1505,6 +1516,7 @@ router.put("/meeting-rsvp/:token", async (req, res): Promise<void> => {
         meetingId: meetingsTable.id,
         meetingDate: meetingsTable.date,
         circleName: circlesTable.name,
+        circleBrand: circlesTable.brand,
         circleCadence: circlesTable.cadence,
       })
       .from(meetingInviteesTable)
@@ -1529,6 +1541,7 @@ router.put("/meeting-rsvp/:token", async (req, res): Promise<void> => {
     return {
       meetingId: invitation.meetingId,
       circleName: invitation.circleName,
+      brand: normalizeHubBrand(invitation.circleBrand),
       date: invitation.meetingDate,
       attendeeName: invitation.attendeeName,
       status,
@@ -1555,6 +1568,7 @@ async function serializeOneOffRsvp(invitation: NonNullable<Awaited<ReturnType<ty
   return {
     meetingId: invitation.meetingId,
     circleName: invitation.circleName,
+    brand: normalizeHubBrand(invitation.circleBrand),
     date: invitation.meetingDate,
     invitationBody: invitation.invitationBody,
     status: response?.status ?? "no_response",
@@ -1663,7 +1677,7 @@ router.put("/meetings/:id/response", requireAuth, async (req, res): Promise<void
         await sendEmail({
           to: me.email,
           subject: `You're confirmed: ${circleName} meeting`,
-          html: buildRsvpConfirmationEmail(me.name, circleName, meeting.date, agenda),
+          html: buildRsvpConfirmationEmail(me.name, circleName, meeting.date, agenda, normalizeHubBrand(circle?.brand)),
           attachments: icsContent
             ? [{ filename: "meeting.ics", content: icsContent, contentType: "text/calendar" }]
             : undefined,

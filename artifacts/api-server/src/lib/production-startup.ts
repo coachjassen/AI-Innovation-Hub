@@ -9,6 +9,7 @@ import {
 
 const HUB_REGISTRATION_SCHEMA_STATEMENTS = [
   `ALTER TABLE circles
+    ADD COLUMN IF NOT EXISTS brand text NOT NULL DEFAULT 'kinetics',
     ADD COLUMN IF NOT EXISTS registration_description text,
     ADD COLUMN IF NOT EXISTS registration_open boolean NOT NULL DEFAULT false,
     ADD COLUMN IF NOT EXISTS registration_token_hash text,

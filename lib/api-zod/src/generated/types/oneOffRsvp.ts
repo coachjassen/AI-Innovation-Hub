@@ -5,11 +5,13 @@
  * AI Innovation Circle API
  * OpenAPI spec version: 0.1.0
  */
+import type { OneOffRsvpBrand } from './oneOffRsvpBrand';
 import type { OneOffRsvpStatus } from './oneOffRsvpStatus';
 
 export interface OneOffRsvp {
   meetingId: number;
   circleName: string;
+  brand?: OneOffRsvpBrand;
   date: string;
   /** @nullable */
   invitationBody?: string | null;

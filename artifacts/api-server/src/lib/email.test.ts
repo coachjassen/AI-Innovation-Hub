@@ -227,4 +227,21 @@ describe("buildReminderEmail", () => {
     expect(html).toContain("O&#039;Brien &lt;lead&gt;");
     expect(html).toContain("Notes &lt;script&gt;bad()&lt;/script&gt;");
   });
+
+  it("renders Kambium palette and brand copy when brand is kambium", () => {
+    const html = buildReminderEmail(
+      "Taylor",
+      "Kambium Leadership Hub",
+      "2026-12-17T09:00",
+      [],
+      { appUrl: "https://hubs.example.test", brand: "kambium" },
+    );
+
+    expect(html).toContain("Kambium");
+    expect(html).toContain("Kambium Innovation Hubs");
+    expect(html).toContain("#073772");
+    expect(html).toContain("#f4801f");
+    expect(html).not.toContain("Kinetics Group");
+    expect(html).not.toContain("#14532d");
+  });
 });

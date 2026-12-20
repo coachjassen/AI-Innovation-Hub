@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   useGetPublicHubRegistration,
   getGetPublicHubRegistrationQueryKey,
@@ -27,6 +27,14 @@ export default function RegisterPage({ token }: { token: string }) {
   const submitRegistration = useSubmitHubRegistration();
   const [isSuccess, setIsSuccess] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!registration?.brand) return;
+    document.documentElement.dataset.brand = registration.brand === "kambium" ? "kambium" : "kinetics";
+    return () => {
+      delete document.documentElement.dataset.brand;
+    };
+  }, [registration?.brand]);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),

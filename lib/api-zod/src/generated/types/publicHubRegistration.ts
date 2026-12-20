@@ -5,11 +5,13 @@
  * AI Innovation Circle API
  * OpenAPI spec version: 0.1.0
  */
+import type { PublicHubRegistrationBrand } from './publicHubRegistrationBrand';
 import type { PublicHubRegistrationCadence } from './publicHubRegistrationCadence';
 
 export interface PublicHubRegistration {
   circleName: string;
   cadence: PublicHubRegistrationCadence;
+  brand?: PublicHubRegistrationBrand;
   /** @nullable */
   description?: string | null;
   registrationOpen: boolean;

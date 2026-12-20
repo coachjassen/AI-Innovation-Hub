@@ -5,12 +5,15 @@
  * AI Innovation Circle API
  * OpenAPI spec version: 0.1.0
  */
+import type { CircleInputBrand } from './circleInputBrand';
 import type { CircleInputCadence } from './circleInputCadence';
 
 export interface CircleInput {
   name: string;
   /** Recurrence for the Hub, or one-off for a single event */
   cadence: CircleInputCadence;
+  /** Brand theme for the Hub UI and outbound emails */
+  brand?: CircleInputBrand;
   status: string;
   registrationDescription?: string;
   registrationOpen?: boolean;

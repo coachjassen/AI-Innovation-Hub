@@ -224,6 +224,7 @@ router.get("/registration/:token", async (req, res): Promise<void> => {
   res.json(GetPublicHubRegistrationResponse.parse({
     circleName: circle.name,
     cadence: circle.cadence,
+    brand: circle.brand === "kambium" ? "kambium" : "kinetics",
     description: circle.registrationDescription,
     registrationOpen: circle.registrationOpen,
   }));

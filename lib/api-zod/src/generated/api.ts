@@ -125,6 +125,7 @@ export const ListCirclesResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "cadence": zod.enum(['monthly', 'quarterly', 'one-off']).describe('Recurrence for the Hub, or one-off for a single event'),
+  "brand": zod.enum(['kinetics', 'kambium']).optional().describe('Brand theme for the Hub UI and outbound emails'),
   "status": zod.string(),
   "createdAt": zod.string(),
   "memberCount": zod.number().optional(),
@@ -141,6 +142,7 @@ export const ListCirclesResponse = zod.array(ListCirclesResponseItem)
 export const CreateCircleBody = zod.object({
   "name": zod.string(),
   "cadence": zod.enum(['monthly', 'quarterly', 'one-off']).describe('Recurrence for the Hub, or one-off for a single event'),
+  "brand": zod.enum(['kinetics', 'kambium']).optional().describe('Brand theme for the Hub UI and outbound emails'),
   "status": zod.string(),
   "registrationDescription": zod.string().optional(),
   "registrationOpen": zod.boolean().optional()
@@ -158,6 +160,7 @@ export const GetCircleResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "cadence": zod.enum(['monthly', 'quarterly', 'one-off']).describe('Recurrence for the Hub, or one-off for a single event'),
+  "brand": zod.enum(['kinetics', 'kambium']).optional().describe('Brand theme for the Hub UI and outbound emails'),
   "status": zod.string(),
   "createdAt": zod.string(),
   "memberCount": zod.number().optional(),
@@ -177,6 +180,7 @@ export const UpdateCircleParams = zod.object({
 export const UpdateCircleBody = zod.object({
   "name": zod.string().optional(),
   "cadence": zod.enum(['monthly', 'quarterly', 'one-off']).optional().describe('Recurrence for the Hub, or one-off for a single event'),
+  "brand": zod.enum(['kinetics', 'kambium']).optional().describe('Brand theme for the Hub UI and outbound emails'),
   "status": zod.string().optional(),
   "registrationDescription": zod.string().optional(),
   "registrationOpen": zod.boolean().optional()
@@ -186,6 +190,7 @@ export const UpdateCircleResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "cadence": zod.enum(['monthly', 'quarterly', 'one-off']).describe('Recurrence for the Hub, or one-off for a single event'),
+  "brand": zod.enum(['kinetics', 'kambium']).optional().describe('Brand theme for the Hub UI and outbound emails'),
   "status": zod.string(),
   "createdAt": zod.string(),
   "memberCount": zod.number().optional(),
@@ -263,6 +268,7 @@ export const GetPublicHubRegistrationParams = zod.object({
 export const GetPublicHubRegistrationResponse = zod.object({
   "circleName": zod.string(),
   "cadence": zod.enum(['monthly', 'quarterly']),
+  "brand": zod.enum(['kinetics', 'kambium']).optional(),
   "description": zod.string().nullish(),
   "registrationOpen": zod.boolean()
 })
@@ -923,6 +929,7 @@ export const GetOneOffRsvpParams = zod.object({
 export const GetOneOffRsvpResponse = zod.object({
   "meetingId": zod.number(),
   "circleName": zod.string(),
+  "brand": zod.enum(['kinetics', 'kambium']).optional(),
   "date": zod.string(),
   "invitationBody": zod.string().nullish(),
   "status": zod.enum(['attending', 'not_attending', 'no_response'])
@@ -943,6 +950,7 @@ export const SetOneOffRsvpBody = zod.object({
 export const SetOneOffRsvpResponse = zod.object({
   "meetingId": zod.number(),
   "circleName": zod.string(),
+  "brand": zod.enum(['kinetics', 'kambium']).optional(),
   "date": zod.string(),
   "invitationBody": zod.string().nullish(),
   "status": zod.enum(['attending', 'not_attending', 'no_response'])
@@ -959,6 +967,7 @@ export const GetMeetingRsvpParams = zod.object({
 export const GetMeetingRsvpResponse = zod.object({
   "meetingId": zod.number(),
   "circleName": zod.string(),
+  "brand": zod.enum(['kinetics', 'kambium']).optional(),
   "date": zod.string(),
   "attendeeName": zod.string(),
   "status": zod.enum(['attending', 'not_attending', 'no_response'])
@@ -979,6 +988,7 @@ export const SetMeetingRsvpBody = zod.object({
 export const SetMeetingRsvpResponse = zod.object({
   "meetingId": zod.number(),
   "circleName": zod.string(),
+  "brand": zod.enum(['kinetics', 'kambium']).optional(),
   "date": zod.string(),
   "attendeeName": zod.string(),
   "status": zod.enum(['attending', 'not_attending', 'no_response'])
