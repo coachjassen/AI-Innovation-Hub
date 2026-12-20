@@ -1,9 +1,17 @@
-import { useGetAdminDashboard, getGetAdminDashboardQueryKey } from "@workspace/api-client-react";
+import {
+  useGetAdminDashboard,
+  getGetAdminDashboardQueryKey,
+  useListAdminAccounts,
+  getListAdminAccountsQueryKey,
+  useListAttendees,
+  getListAttendeesQueryKey,
+} from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, Calendar, Target, UserPlus, TrendingUp, Activity } from "lucide-react";
+import { Users, Calendar, Target, UserPlus, TrendingUp, Activity, UserCog, Mail } from "lucide-react";
 import { format } from "date-fns";
 import { useActiveCircle } from "@/contexts/CircleContext";
 import { OneOffDashboard } from "./one-off-dashboard";
+import { HubWorkflowGuide, type WorkflowStep } from "@/components/HubWorkflowGuide";
 
 export default function AdminDashboard() {
   const { activeCircleId, circles } = useActiveCircle();
@@ -13,6 +21,12 @@ export default function AdminDashboard() {
   const params = activeCircleId !== null && !isOneOffHub ? { circleId: activeCircleId } : undefined;
   const { data, isLoading } = useGetAdminDashboard(params, {
     query: { enabled: activeCircleId !== null && !isOneOffHub, queryKey: getGetAdminDashboardQueryKey(params) },
+  });
+  const { data: adminAccounts = [], isLoading: adminsLoading } = useListAdminAccounts({
+    query: { enabled: activeCircleId !== null && !isOneOffHub, queryKey: getListAdminAccountsQueryKey() },
+  });
+  const { data: attendees = [], isLoading: attendeesLoading } = useListAttendees(params, {
+    query: { enabled: activeCircleId !== null && !isOneOffHub, queryKey: getListAttendeesQueryKey(params) },
   });
 
   if (isOneOffHub && activeCircle) {
@@ -40,6 +54,79 @@ export default function AdminDashboard() {
   ];
 
   const goalsByStatus = data?.goalsByStatus;
+  const hubAdmins = adminAccounts.filter((account) => account.circleId === activeCircle?.id);
+  const memberAttendees = attendees.filter((attendee) => attendee.role !== "admin");
+  const totalMeetings = data?.totalMeetings ?? 0;
+  const totalGoals = data?.totalGoals ?? 0;
+
+  const workflowSteps: WorkflowStep[] = [
+    {
+      id: "assign-admin",
+      title: "Assign a Hub administrator",
+      description: "Give the Hub facilitator administrator access so they can manage meetings, attendees, and communications.",
+      statusText:
+        hubAdmins.length > 0
+          ? `${hubAdmins.length} administrator${hubAdmins.length === 1 ? "" : "s"} assigned to this Hub`
+          : "No administrator assigned to this Hub yet",
+      completed: hubAdmins.length > 0,
+      actionLabel: hubAdmins.length > 0 ? "Manage Administrators" : "Add Administrator",
+      href: "/admin/accounts",
+      icon: UserCog,
+    },
+    {
+      id: "add-attendees",
+      title: "Add attendees",
+      description: "Add members individually, import a CSV list, or share a registration link to build the Hub roster.",
+      statusText:
+        memberAttendees.length > 0
+          ? `${memberAttendees.length} attendee${memberAttendees.length === 1 ? "" : "s"} enrolled`
+          : "No attendees added yet",
+      completed: memberAttendees.length > 0,
+      actionLabel: memberAttendees.length > 0 ? "Manage Attendees" : "Add Attendees",
+      href: "/admin/attendees",
+      icon: Users,
+    },
+    {
+      id: "schedule-meeting",
+      title: "Schedule your first meeting & agenda",
+      description: "Create an upcoming meeting with the date, time, notes, and agenda topics so attendees know what to expect.",
+      statusText:
+        totalMeetings > 0
+          ? `${totalMeetings} meeting${totalMeetings === 1 ? "" : "s"} scheduled`
+          : "No meetings scheduled yet",
+      completed: totalMeetings > 0,
+      actionLabel: totalMeetings > 0 ? "Manage Meetings" : "Schedule Meeting",
+      href: "/admin/meetings",
+      icon: Calendar,
+    },
+    {
+      id: "send-reminders",
+      title: "Send meeting reminders & surveys",
+      description: "Send pre-meeting reminders with open goals before the session and post-meeting feedback surveys afterwards.",
+      statusText:
+        totalMeetings > 0
+          ? "Ready to trigger reminders or feedback surveys from Email Triggers"
+          : "Schedule a meeting first, then send reminders from Email Triggers",
+      completed: false,
+      manualToggleable: true,
+      actionLabel: "Open Email Triggers",
+      href: "/admin/email",
+      icon: Mail,
+    },
+    {
+      id: "review-goals",
+      title: "Review attendee goals",
+      description: "Track member commitments between sessions and review progress together at each meeting.",
+      statusText:
+        totalGoals > 0
+          ? `${totalGoals} goal${totalGoals === 1 ? "" : "s"} tracked across this Hub`
+          : "No attendee goals recorded yet",
+      completed: totalGoals > 0,
+      actionLabel: "View Goals",
+      href: "/admin/goals",
+      icon: Target,
+    },
+  ];
 
   return (
     <div className="p-8 max-w-6xl mx-auto space-y-8">
@@ -53,6 +140,16 @@ export default function AdminDashboard() {
             : "Select a hub to see its overview."}
         </p>
       </div>
+
+      {activeCircle && (
+        <HubWorkflowGuide
+          hubId={activeCircle.id}
+          hubName={activeCircle.name}
+          hubTypeLabel="Recurring Hub"
+          steps={workflowSteps}
+          isLoading={adminsLoading || attendeesLoading}
+        />
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {stats.map((stat) => (

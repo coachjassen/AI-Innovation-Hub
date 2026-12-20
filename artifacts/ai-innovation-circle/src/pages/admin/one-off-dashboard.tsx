@@ -3,15 +3,20 @@ import {
   useListMeetings,
   useListMeetingInvitees, 
   useListMeetingResponses,
+  useListAdminAccounts,
+  useListAttendees,
   getListMeetingsQueryKey,
   getListMeetingInviteesQueryKey,
-  getListMeetingResponsesQueryKey
+  getListMeetingResponsesQueryKey,
+  getListAdminAccountsQueryKey,
+  getListAttendeesQueryKey,
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
 import { Link } from "wouter";
-import { Users, Mail, Check, X, Clock, AlertCircle, CheckCircle2, ExternalLink, Calendar, FileText, Activity, ArrowRight } from "lucide-react";
+import { Users, Mail, Check, X, Clock, AlertCircle, CheckCircle2, ExternalLink, Calendar, FileText, Activity, ArrowRight, UserCog } from "lucide-react";
+import { HubWorkflowGuide, type WorkflowStep } from "@/components/HubWorkflowGuide";
 
 type OneOffCircle = {
   id: number;
@@ -24,6 +29,15 @@ export function OneOffDashboard({ activeCircle }: { activeCircle: OneOffCircle }
   const { data: meetings = [], isLoading: meetingsLoading } = useListMeetings(
     { circleId: activeCircle.id },
     { query: { enabled: !!activeCircle.id, queryKey: getListMeetingsQueryKey({ circleId: activeCircle.id }) } }
+  );
+
+  const { data: adminAccounts = [], isLoading: adminsLoading } = useListAdminAccounts({
+    query: { enabled: !!activeCircle.id, queryKey: getListAdminAccountsQueryKey() },
+  });
+
+  const { data: attendees = [], isLoading: attendeesLoading } = useListAttendees(
+    { circleId: activeCircle.id },
+    { query: { enabled: !!activeCircle.id, queryKey: getListAttendeesQueryKey({ circleId: activeCircle.id }) } }
   );
 
   useEffect(() => {
@@ -51,6 +65,92 @@ export function OneOffDashboard({ activeCircle }: { activeCircle: OneOffCircle }
     { query: { enabled: !!selectedMeetingId, queryKey: getListMeetingResponsesQueryKey(selectedMeetingId ?? 0) } }
   );
 
+  const hubAdmins = adminAccounts.filter((account) => account.circleId === activeCircle.id);
+  const memberGuests = attendees.filter((attendee) => attendee.role !== "admin");
+  const invitedList = invitees.filter(i => i.invited);
+  const totalInvited = invitedList.length;
+  const sent = invitedList.filter(i => i.invitationSentAt).length;
+
+  const getResponseStatus = (attendeeId: number) => {
+    const res = responses.find(r => r.attendeeId === attendeeId);
+    return res ? res.status : "no_response";
+  };
+
+  const attending = invitedList.filter(i => getResponseStatus(i.attendeeId) === "attending").length;
+  const notAttending = invitedList.filter(i => getResponseStatus(i.attendeeId) === "not_attending").length;
+  const awaiting = Math.max(totalInvited - attending - notAttending, 0);
+
+  const workflowSteps: WorkflowStep[] = [
+    {
+      id: "assign-admin",
+      title: "Assign a Hub administrator",
+      description: "Give the event organiser administrator access to manage this One-Off Event Hub.",
+      statusText:
+        hubAdmins.length > 0
+          ? `${hubAdmins.length} administrator${hubAdmins.length === 1 ? "" : "s"} assigned to this Hub`
+          : "No administrator assigned to this Hub yet",
+      completed: hubAdmins.length > 0,
+      actionLabel: hubAdmins.length > 0 ? "Manage Administrators" : "Add Administrator",
+      href: "/admin/accounts",
+      icon: UserCog,
+    },
+    {
+      id: "create-event",
+      title: "Create the event & invitation details",
+      description: "Set the event date, time, focus, invitation message, and optional invitation document.",
+      statusText: selectedMeeting
+        ? `Event scheduled for ${format(new Date(selectedMeeting.date), "EEEE, MMMM d, yyyy")}`
+        : "No event created yet",
+      completed: meetings.length > 0,
+      actionLabel: meetings.length > 0 ? "Edit Event" : "Create Event",
+      href: "/admin/meetings",
+      icon: Calendar,
+    },
+    {
+      id: "add-guests",
+      title: "Build your guest list",
+      description: "Add guests individually, import a CSV list, or share a registration link for this event.",
+      statusText:
+        memberGuests.length > 0
+          ? `${memberGuests.length} guest${memberGuests.length === 1 ? "" : "s"} in this Hub`
+          : "No guests added yet",
+      completed: memberGuests.length > 0,
+      actionLabel: memberGuests.length > 0 ? "Manage Guests" : "Add Guests",
+      href: "/admin/attendees",
+      icon: Users,
+    },
+    {
+      id: "send-invitations",
+      title: "Select invitees & send invitations",
+      description: "Choose which guests to invite on the event page and send out the email invitation with calendar file.",
+      statusText:
+        sent > 0
+          ? `${sent} of ${totalInvited} invitation${totalInvited === 1 ? "" : "s"} sent`
+          : totalInvited > 0
+            ? `${totalInvited} invitee${totalInvited === 1 ? "" : "s"} selected, ready to send`
+            : "No invitations sent yet",
+      completed: sent > 0,
+      actionLabel: sent > 0 ? "View Invitations" : "Send Invitations",
+      href: "/admin/meetings",
+      icon: Mail,
+    },
+    {
+      id: "track-rsvps",
+      title: "Track RSVPs & send a reminder",
+      description: "Monitor responses in the roster below and send a pre-event reminder ahead of the date.",
+      statusText:
+        attending + notAttending > 0
+          ? `${attending} attending · ${notAttending} declined · ${awaiting} awaiting response`
+          : sent > 0
+            ? `Awaiting first RSVPs (${awaiting} pending)`
+            : "RSVPs will appear here once invitations are sent",
+      completed: attending + notAttending > 0,
+      actionLabel: "Open Email Triggers",
+      href: "/admin/email",
+      icon: CheckCircle2,
+    },
+  ];
+
   if (meetingsLoading) {
     return (
       <div className="p-8 max-w-6xl mx-auto space-y-6">
@@ -73,36 +173,32 @@ export function OneOffDashboard({ activeCircle }: { activeCircle: OneOffCircle }
             {activeCircle.name}
           </h1>
           <p className="text-muted-foreground mt-2">
-            No events have been created for this Hub yet.
+            No events have been created for this Hub yet. Follow the setup workflow below to get started.
           </p>
         </div>
+
+        <HubWorkflowGuide
+          hubId={activeCircle.id}
+          hubName={activeCircle.name}
+          hubTypeLabel="One-Off Event"
+          steps={workflowSteps}
+          isLoading={adminsLoading || attendeesLoading}
+        />
+
         <Card className="border-dashed shadow-none bg-muted/20">
-          <CardContent className="flex flex-col items-center justify-center p-12 text-center">
+          <CardContent className="flex flex-col items-center justify-center p-10 text-center">
             <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
               <Calendar className="h-6 w-6 text-primary" />
             </div>
-            <h3 className="text-lg font-medium">No Event Planned</h3>
+            <h3 className="text-lg font-medium">No Event Planned Yet</h3>
             <p className="text-sm text-muted-foreground mt-2 max-w-sm">
-              Head to the Meetings tab to create the one-off event and prepare invitations.
+              Once you create the event on the Meetings tab, event details, invitation status, and your live RSVP roster will appear here.
             </p>
           </CardContent>
         </Card>
       </div>
     );
   }
-
-  const invitedList = invitees.filter(i => i.invited);
-  const totalInvited = invitedList.length;
-  const sent = invitedList.filter(i => i.invitationSentAt).length;
-
-  const getResponseStatus = (attendeeId: number) => {
-    const res = responses.find(r => r.attendeeId === attendeeId);
-    return res ? res.status : "no_response";
-  };
-
-  const attending = invitedList.filter(i => getResponseStatus(i.attendeeId) === "attending").length;
-  const notAttending = invitedList.filter(i => getResponseStatus(i.attendeeId) === "not_attending").length;
-  const awaiting = Math.max(totalInvited - attending - notAttending, 0);
 
   const stats = [
     { label: "Invited", value: totalInvited, icon: Users, color: "text-blue-600" },
@@ -155,6 +251,14 @@ export function OneOffDashboard({ activeCircle }: { activeCircle: OneOffCircle }
           </div>
         )}
       </div>
+
+      <HubWorkflowGuide
+        hubId={activeCircle.id}
+        hubName={activeCircle.name}
+        hubTypeLabel="One-Off Event"
+        steps={workflowSteps}
+        isLoading={adminsLoading || attendeesLoading}
+      />
 
       {selectedMeeting && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
