@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   getListAttendeesQueryKey,
   getListCirclesQueryKey,
@@ -13,6 +13,7 @@ import {
   useListAttendees,
   useListHubRegistrations,
   useListMeetingInvitees,
+  useListMeetingResponses,
   useListMeetings,
   useAddHubRegistrationToMeeting,
   useDeleteHubRegistration,
@@ -26,6 +27,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -47,13 +55,16 @@ import {
   AlertCircle,
   CalendarPlus,
   CheckCircle2,
+  Clock,
   Download,
   FileSpreadsheet,
   Loader2,
+  Trash2,
   Upload,
   Users,
   ClipboardList,
   Plus,
+  XCircle,
 } from "lucide-react";
 
 const MAX_CSV_BYTES = 1_000_000;
@@ -174,8 +185,8 @@ export default function AdminAttendees() {
       queryKey: getListMeetingsQueryKey(params),
     },
   });
-  const oneOffEventMeeting = useMemo(() => {
-    if (isRecurring || meetings.length === 0) return null;
+  const defaultRsvpMeeting = useMemo(() => {
+    if (meetings.length === 0) return null;
     const now = Date.now();
     const upcoming = meetings
       .filter((meeting) => new Date(meeting.date).getTime() >= now)
@@ -184,7 +195,22 @@ export default function AdminAttendees() {
     return [...meetings].sort(
       (first, second) => new Date(second.date).getTime() - new Date(first.date).getTime(),
     )[0] ?? null;
-  }, [isRecurring, meetings]);
+  }, [meetings]);
+
+  const [rsvpMeetingIdOverride, setRsvpMeetingIdOverride] = useState<number | null>(null);
+  useEffect(() => {
+    setRsvpMeetingIdOverride(null);
+  }, [activeCircleId]);
+
+  const rsvpMeeting = useMemo(() => {
+    if (rsvpMeetingIdOverride !== null) {
+      const matched = meetings.find((meeting) => meeting.id === rsvpMeetingIdOverride);
+      if (matched) return matched;
+    }
+    return defaultRsvpMeeting;
+  }, [defaultRsvpMeeting, meetings, rsvpMeetingIdOverride]);
+
+  const oneOffEventMeeting = !isRecurring ? rsvpMeeting : null;
   const oneOffMeetingId = oneOffEventMeeting?.id ?? 0;
   const { data: oneOffInvitees = [] } = useListMeetingInvitees(oneOffMeetingId, {
     query: {
@@ -196,6 +222,46 @@ export default function AdminAttendees() {
     () => new Map(oneOffInvitees.map((invitee) => [invitee.attendeeId, invitee])),
     [oneOffInvitees],
   );
+  const rsvpMeetingId = rsvpMeeting?.id ?? 0;
+  const { data: rsvpResponses = [] } = useListMeetingResponses(rsvpMeetingId, {
+    query: {
+      enabled: rsvpMeeting !== null,
+      queryKey: getListMeetingResponsesQueryKey(rsvpMeetingId),
+    },
+  });
+  const rsvpStatusByAttendeeId = useMemo(() => {
+    const map = new Map<number, "attending" | "not_attending" | "no_response">();
+    for (const response of rsvpResponses) {
+      if (response.status === "attending" || response.status === "not_attending") {
+        map.set(response.attendeeId, response.status);
+      }
+    }
+    return map;
+  }, [rsvpResponses]);
+
+  const { attendingAttendees, awaitingOrDeclinedAttendees, declinedCount, awaitingCount } = useMemo(() => {
+    const attending: typeof attendees = [];
+    const awaiting: typeof attendees = [];
+    const declined: typeof attendees = [];
+
+    for (const attendee of attendees) {
+      const status = rsvpStatusByAttendeeId.get(attendee.id) ?? "no_response";
+      if (status === "attending") attending.push(attendee);
+      else if (status === "not_attending") declined.push(attendee);
+      else awaiting.push(attendee);
+    }
+
+    attending.sort((a, b) => a.name.localeCompare(b.name));
+    awaiting.sort((a, b) => a.name.localeCompare(b.name));
+    declined.sort((a, b) => a.name.localeCompare(b.name));
+
+    return {
+      attendingAttendees: attending,
+      awaitingOrDeclinedAttendees: [...awaiting, ...declined],
+      declinedCount: declined.length,
+      awaitingCount: awaiting.length,
+    };
+  }, [attendees, rsvpStatusByAttendeeId]);
   const { data: registrations = [], isLoading: isLoadingRegistrations } = useListHubRegistrations(
     activeCircleId ?? 0,
     {
@@ -482,16 +548,162 @@ export default function AdminAttendees() {
     );
   };
 
+  const renderAttendeeCard = (a: (typeof attendees)[number]) => {
+    const rsvpStatus = rsvpStatusByAttendeeId.get(a.id) ?? "no_response";
+    const delivery = !isRecurring && oneOffEventMeeting ? oneOffInviteeByAttendeeId.get(a.id) : undefined;
+    const wasEmailed = Boolean(delivery?.invitationSentAt);
+    const reminderCount = Math.max(0, (delivery?.invitationSendCount ?? 0) - 1);
+
+    return (
+      <Card
+        key={a.id}
+        data-testid={`card-attendee-${a.id}`}
+        className={rsvpMeeting && rsvpStatus === "attending" ? "border-green-200/80 bg-green-50/20" : undefined}
+      >
+        <CardContent className="p-3 space-y-2">
+          <div className="flex items-start gap-2.5">
+            <div className="h-7 w-7 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-xs mt-0.5">
+              {a.name.charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <p className="text-sm font-semibold truncate leading-tight" data-testid={`text-attendee-name-${a.id}`}>
+                  {a.name}
+                </p>
+                {a.role === "admin" && (
+                  <Badge variant="secondary" className="shrink-0 text-[10px] px-1.5 py-0 h-4">
+                    Admin
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground truncate mt-0.5" data-testid={`text-attendee-email-${a.id}`}>
+                {a.email}
+              </p>
+              {a.company && (
+                <p className="text-[11px] text-muted-foreground/90 truncate">{a.company}</p>
+              )}
+            </div>
+            {a.role !== "admin" && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive -mr-1 -mt-1"
+                title="Delete attendee"
+                aria-label={`Delete ${a.name}`}
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeleteTarget(a);
+                }}
+                data-testid={`button-delete-attendee-${a.id}`}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
+
+          {(rsvpMeeting || (!isRecurring && oneOffEventMeeting)) && (
+            <div className="flex flex-wrap items-center gap-1.5" data-testid={!isRecurring && oneOffEventMeeting ? `delivery-status-${a.id}` : undefined}>
+              {rsvpMeeting && (
+                rsvpStatus === "attending" ? (
+                  <Badge className="bg-green-100 text-green-800 hover:bg-green-100 text-[10px] px-1.5 py-0 h-5 gap-1">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Attending
+                  </Badge>
+                ) : rsvpStatus === "not_attending" ? (
+                  <Badge variant="secondary" className="bg-rose-100/80 text-rose-800 hover:bg-rose-100/80 text-[10px] px-1.5 py-0 h-5 gap-1">
+                    <XCircle className="h-3 w-3" />
+                    Declined
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-muted-foreground text-[10px] px-1.5 py-0 h-5 gap-1 font-normal">
+                    <Clock className="h-3 w-3" />
+                    No response
+                  </Badge>
+                )
+              )}
+
+              {!isRecurring && oneOffEventMeeting && (
+                <>
+                  <Badge
+                    className={`text-[10px] px-1.5 py-0 h-5 ${
+                      wasEmailed
+                        ? "bg-green-100 text-green-800 hover:bg-green-100"
+                        : "bg-red-100 text-red-800 hover:bg-red-100"
+                    }`}
+                  >
+                    {wasEmailed ? "EMAILED" : "EMAIL NOT SENT"}
+                  </Badge>
+                  <Badge
+                    variant="secondary"
+                    className={`text-[10px] px-1.5 py-0 h-5 ${
+                      reminderCount > 0 ? "bg-green-100 text-green-800 hover:bg-green-100" : ""
+                    }`}
+                  >
+                    {reminderCount > 0
+                      ? `${reminderCount} REMINDER${reminderCount === 1 ? "" : "S"}`
+                      : "NO REMINDER"}
+                  </Badge>
+                </>
+              )}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 border-t pt-2 text-[11px] text-muted-foreground">
+            <div className="flex items-center gap-2.5">
+              {isRecurring && (
+                <span>
+                  <span className="font-semibold text-foreground">{(a as any).goalCount ?? 0}</span> Goals
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1">
+                <ClipboardList className="h-3 w-3" />
+                <span className="font-semibold text-foreground">{(a as any).surveyResponseCount ?? 0}</span> Surveys
+              </span>
+            </div>
+            <span className="shrink-0">
+              {format(new Date(a.createdAt), "MMM d, yyyy")}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
   return (
-    <div className="p-8 max-w-6xl mx-auto space-y-8">
-      <div className="flex items-end justify-between gap-4">
+    <div className="w-full px-6 py-6 lg:px-8 space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Attendees</h1>
-          <p className="text-muted-foreground mt-2" data-testid="text-attendee-count">
-            {attendees.length} member{attendees.length !== 1 ? "s" : ""} in the hub.
+          <p className="text-muted-foreground mt-1" data-testid="text-attendee-count">
+            {attendees.length} member{attendees.length !== 1 ? "s" : ""} in the hub
+            {rsvpMeeting ? ` · ${attendingAttendees.length} attending` : ""}.
           </p>
         </div>
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {meetings.length > 1 && rsvpMeeting && (
+            <div className="flex items-center gap-2 mr-1">
+              <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">RSVP for:</span>
+              <Select
+                value={String(rsvpMeeting.id)}
+                onValueChange={(value) => setRsvpMeetingIdOverride(Number(value))}
+              >
+                <SelectTrigger className="h-9 w-[200px] text-xs" data-testid="select-attendees-rsvp-meeting">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {[...meetings]
+                    .sort((first, second) => new Date(second.date).getTime() - new Date(first.date).getTime())
+                    .map((meeting) => (
+                      <SelectItem key={meeting.id} value={String(meeting.id)}>
+                        {format(new Date(meeting.date), "MMM d, yyyy")}
+                        {meeting.keyInsight ? ` — ${meeting.keyInsight}` : ""}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -745,89 +957,59 @@ export default function AdminAttendees() {
           <Users className="mx-auto h-12 w-12 text-gray-300 mb-4" />
           <p className="text-gray-500">No attendees yet.</p>
         </div>
+      ) : rsvpMeeting ? (
+        <div className="space-y-6">
+          <section className="space-y-3" data-testid="section-attendees-attending">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-green-600" />
+                <h2 className="text-lg font-semibold tracking-tight">Attending</h2>
+                <Badge className="bg-green-100 text-green-800 hover:bg-green-100">
+                  {attendingAttendees.length}
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Confirmed for {format(new Date(rsvpMeeting.date), "EEEE, MMM d, yyyy")}
+              </p>
+            </div>
+
+            {attendingAttendees.length === 0 ? (
+              <div className="rounded-lg border border-dashed bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
+                No attendees have confirmed attendance for this meeting yet.
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+                {attendingAttendees.map(renderAttendeeCard)}
+              </div>
+            )}
+          </section>
+
+          <section className="border-t pt-6 space-y-3" data-testid="section-attendees-not-attending">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Clock className="h-5 w-5 text-amber-600" />
+                <h2 className="text-lg font-semibold tracking-tight">Not Yet Responded or Declined</h2>
+                <Badge variant="secondary">{awaitingOrDeclinedAttendees.length}</Badge>
+                <span className="text-xs text-muted-foreground">
+                  {awaitingCount} no response · {declinedCount} declined
+                </span>
+              </div>
+            </div>
+
+            {awaitingOrDeclinedAttendees.length === 0 ? (
+              <div className="rounded-lg border border-dashed bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
+                Everyone in this hub has confirmed attendance.
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+                {awaitingOrDeclinedAttendees.map(renderAttendeeCard)}
+              </div>
+            )}
+          </section>
+        </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {attendees.map((a) => (
-            <Card key={a.id} data-testid={`card-attendee-${a.id}`}>
-              <CardContent className="p-4 space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="h-9 w-9 shrink-0 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-sm">
-                    {a.name.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="font-semibold truncate" data-testid={`text-attendee-name-${a.id}`}>{a.name}</p>
-                      {a.role === "admin" && (
-                        <Badge variant="secondary" className="shrink-0">Admin</Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground truncate" data-testid={`text-attendee-email-${a.id}`}>{a.email}</p>
-                  </div>
-                </div>
-
-                {a.company && (
-                  <p className="text-xs text-muted-foreground truncate">{a.company}</p>
-                )}
-
-                {!isRecurring && oneOffEventMeeting && (() => {
-                  const delivery = oneOffInviteeByAttendeeId.get(a.id);
-                  const wasEmailed = Boolean(delivery?.invitationSentAt);
-                  const reminderCount = Math.max(0, (delivery?.invitationSendCount ?? 0) - 1);
-                  return (
-                    <div className="space-y-1.5" data-testid={`delivery-status-${a.id}`}>
-                      <Badge
-                        className={wasEmailed
-                          ? "bg-green-100 text-green-800 hover:bg-green-100"
-                          : "bg-red-100 text-red-800 hover:bg-red-100"}
-                      >
-                        {wasEmailed ? "EMAILED" : "EMAIL NOT SENT"}
-                      </Badge>
-                      <div>
-                        <Badge
-                          variant="secondary"
-                          className={reminderCount > 0 ? "bg-green-100 text-green-800 hover:bg-green-100" : undefined}
-                        >
-                          {reminderCount > 0
-                            ? `${reminderCount} REMINDER${reminderCount === 1 ? "" : "S"} SENT`
-                            : "NO REMINDER SENT"}
-                        </Badge>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                <div className={`flex items-center border-t pt-3 text-sm ${isRecurring ? "justify-between" : "justify-end"}`}>
-                  {isRecurring && (
-                    <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <span className="font-semibold text-foreground">{(a as any).goalCount ?? 0}</span> Goals
-                    </span>
-                  )}
-                  <span className="flex items-center gap-1.5 text-muted-foreground">
-                    <ClipboardList className="h-3.5 w-3.5" />
-                    <span className="font-semibold text-foreground">{(a as any).surveyResponseCount ?? 0}</span> Surveys
-                  </span>
-                </div>
-
-                <p className="text-[11px] text-muted-foreground">
-                  Joined {format(new Date(a.createdAt), "MMM d, yyyy")}
-                </p>
-                {a.role !== "admin" && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => {
-                      setDeleteError(null);
-                      setDeleteTarget(a);
-                    }}
-                    data-testid={`button-delete-attendee-${a.id}`}
-                  >
-                    Delete attendee
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-          ))}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+          {attendees.map(renderAttendeeCard)}
         </div>
       )}
 
