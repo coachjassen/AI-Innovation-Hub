@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { eq, count, desc, asc, and, or, ne, lte, gte } from "drizzle-orm";
 import {
   db,
+  agendaItemsTable,
   attendeesTable,
   meetingInviteesTable,
   meetingsTable,
@@ -25,10 +26,51 @@ import {
   SkipUnconfirmedAdminEmailBatchRecipientsResponse,
 } from "@workspace/api-zod";
 import { requireAdmin } from "../middlewares/requireAuth";
-import { sendEmail, buildReminderEmail, buildSurveyEmail, GraphRateLimitError } from "../lib/email";
+import {
+  sendEmail,
+  buildReminderEmail,
+  buildSurveyEmail,
+  buildMeetingIcs,
+  GraphRateLimitError,
+  type AgendaSummaryItem,
+} from "../lib/email";
 import { getApplicationUrl } from "../lib/magic-link";
 
 const router: IRouter = Router();
+
+async function loadReminderMeetingContext(
+  meeting: typeof meetingsTable.$inferSelect | undefined,
+  circleName: string,
+): Promise<{ agenda: AgendaSummaryItem[]; icsContent: string | null }> {
+  if (!meeting) {
+    return { agenda: [], icsContent: null };
+  }
+
+  const agendaRows = await db
+    .select()
+    .from(agendaItemsTable)
+    .where(eq(agendaItemsTable.meetingId, meeting.id))
+    .orderBy(asc(agendaItemsTable.position));
+
+  const agenda: AgendaSummaryItem[] = agendaRows.map((item) => ({
+    position: item.position,
+    title: item.title,
+    durationMinutes: item.durationMinutes,
+    presenter: item.presenter,
+    description: item.description,
+  }));
+
+  const icsContent = await buildMeetingIcs({
+    meetingId: meeting.id,
+    circleName,
+    dateIso: meeting.date,
+    durationMinutes: meeting.durationMinutes,
+    agenda,
+    method: "REQUEST",
+  });
+
+  return { agenda, icsContent };
+}
 
 type CampaignRecipient = {
   attendeeId: number;
@@ -209,6 +251,7 @@ async function processCampaignRecipient(
       const [meeting] = campaign.meetingId
         ? await db.select().from(meetingsTable).where(eq(meetingsTable.id, campaign.meetingId))
         : [];
+      const { agenda, icsContent } = await loadReminderMeetingContext(meeting, circle.name);
       const openGoals = await db
         .select()
         .from(goalsTable)
@@ -222,11 +265,20 @@ async function processCampaignRecipient(
           status: goal.status,
           comments: goal.comments,
         })),
+        {
+          appUrl: applicationUrl,
+          agenda,
+          hasCalendarInvite: Boolean(icsContent),
+          durationMinutes: meeting?.durationMinutes ?? null,
+        },
       );
       delivery = await sendEmail({
         to: recipient.email,
         subject: `Upcoming ${circle.name} Meeting Reminder`,
         html,
+        attachments: icsContent
+          ? [{ filename: "meeting.ics", content: icsContent, contentType: "text/calendar; method=REQUEST" }]
+          : undefined,
       });
     } else {
       if (!applicationUrl || !campaign.meetingId) throw new Error("Survey email is not configured");
@@ -394,6 +446,12 @@ router.post("/admin/send-reminder", requireAdmin, async (req, res): Promise<void
     .orderBy(asc(meetingsTable.date))
     .limit(1);
 
+  const applicationUrl = getApplicationUrl(req);
+  const { agenda, icsContent } = await loadReminderMeetingContext(nextMeeting, circle.name);
+  const attachments = icsContent
+    ? [{ filename: "meeting.ics", content: icsContent, contentType: "text/calendar; method=REQUEST" }]
+    : undefined;
+
   let sent = 0;
   let suppressed = 0;
   let failed = 0;
@@ -412,10 +470,21 @@ router.post("/admin/send-reminder", requireAdmin, async (req, res): Promise<void
         status: g.status,
         comments: g.comments,
       })),
+      {
+        appUrl: applicationUrl,
+        agenda,
+        hasCalendarInvite: Boolean(icsContent),
+        durationMinutes: nextMeeting?.durationMinutes ?? null,
+      },
     );
 
     try {
-      const delivery = await sendEmail({ to: attendee.email, subject: `Upcoming ${circle.name} Meeting Reminder`, html });
+      const delivery = await sendEmail({
+        to: attendee.email,
+        subject: `Upcoming ${circle.name} Meeting Reminder`,
+        html,
+        attachments,
+      });
       if (delivery.sent) sent += 1;
       else suppressed += 1;
     } catch {
@@ -561,7 +630,13 @@ router.post("/admin/send-reminder/batch/next", requireAdmin, async (req, res): P
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const progress = await nextCampaignProgress(parsed.data.campaignId, parsed.data.cursor, "reminder");
+  const applicationUrl = getApplicationUrl(req) ?? undefined;
+  const progress = await nextCampaignProgress(
+    parsed.data.campaignId,
+    parsed.data.cursor,
+    "reminder",
+    applicationUrl,
+  );
   res.json(NextPreMeetingReminderBatchResponse.parse(progress));
 });
 

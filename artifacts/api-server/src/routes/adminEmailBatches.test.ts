@@ -7,8 +7,10 @@ import {
   db,
   adminEmailCampaignsTable,
   adminEmailCampaignRecipientsTable,
+  agendaItemsTable,
   attendeesTable,
   circlesTable,
+  goalsTable,
   magicTokensTable,
   meetingInviteesTable,
   meetingsTable,
@@ -421,5 +423,89 @@ describe("administrator email batches", () => {
   it("requires administrator authentication on batch endpoints", async () => {
     const response = await api("POST", "/api/admin/send-reminder/batch", { body: { circleId } });
     expect(response.status).toBe(401);
+  });
+
+  it("includes agenda preview, app CTA link, and stable-UID meeting.ics attachment in batch and single-request reminders", async () => {
+    const reminderMeetingId = meetingIds[0];
+    const [agendaItem] = await db
+      .insert(agendaItemsTable)
+      .values({
+        meetingId: reminderMeetingId,
+        position: 1,
+        title: "AI Workflow Showcase",
+        durationMinutes: 25,
+        presenter: "Morgan",
+        description: "Demo of automated reporting",
+      })
+      .returning({ id: agendaItemsTable.id });
+    const [goal] = await db
+      .insert(goalsTable)
+      .values({
+        attendeeId: attendeeIds[1],
+        timeframe: "30-day",
+        status: "In Progress",
+        comments: "Prepare demo deck",
+      })
+      .returning({ id: goalsTable.id });
+
+    try {
+      // 1. Batch reminder route
+      sendEmailMock.mockClear();
+      sendEmailMock.mockResolvedValue({ sent: true });
+      const started = await api("POST", "/api/admin/send-reminder/batch", {
+        cookie: adminCookie,
+        body: { circleId, idempotencyKey: randomUUID() },
+      });
+      expect(started.status).toBe(200);
+      const batchNext = await api("POST", "/api/admin/send-reminder/batch/next", {
+        cookie: adminCookie,
+        body: { campaignId: started.body.campaignId, cursor: 0 },
+      });
+      expect(batchNext.status).toBe(200);
+      expect(sendEmailMock).toHaveBeenCalledTimes(1);
+
+      const batchCall = sendEmailMock.mock.calls[0][0];
+      expect(batchCall.html).toContain("Agenda preview");
+      expect(batchCall.html).toContain("AI Workflow Showcase");
+      expect(batchCall.html).toContain("Prepare demo deck");
+      expect(batchCall.html).toContain('href="https://hubs.example.test"');
+      expect(batchCall.html).toContain("A calendar invite (meeting.ics) is attached to this email.");
+      expect(batchCall.attachments).toHaveLength(1);
+      expect(batchCall.attachments[0].filename).toBe("meeting.ics");
+      expect(batchCall.attachments[0].contentType).toBe("text/calendar; method=REQUEST");
+      expect(batchCall.attachments[0].content).toContain(`UID:meeting-${reminderMeetingId}@ai-innovation-circle`);
+      expect(batchCall.attachments[0].content).toContain("AI Workflow Showcase");
+
+      // 2. Single-request reminder route
+      sendEmailMock.mockClear();
+      sendEmailMock.mockResolvedValue({ sent: true });
+      const singleRes = await api("POST", "/api/admin/send-reminder", {
+        cookie: adminCookie,
+        body: { circleId },
+      });
+      expect(singleRes.status).toBe(200);
+      expect(singleRes.body).toMatchObject({ sent: 2, suppressed: 0, failed: 0 });
+      expect(sendEmailMock).toHaveBeenCalledTimes(2);
+
+      const [firstSingleCall, secondSingleCall] = sendEmailMock.mock.calls.map(([opts]) => opts);
+      for (const call of [firstSingleCall, secondSingleCall]) {
+        expect(call.html).toContain("Agenda preview");
+        expect(call.html).toContain("AI Workflow Showcase");
+        expect(call.html).toContain('href="https://hubs.example.test"');
+        expect(call.attachments).toHaveLength(1);
+        expect(call.attachments[0].filename).toBe("meeting.ics");
+        expect(call.attachments[0].contentType).toBe("text/calendar; method=REQUEST");
+        expect(call.attachments[0].content).toContain(`UID:meeting-${reminderMeetingId}@ai-innovation-circle`);
+      }
+      // Second recipient has no open goals -> should see friendly empty prompt instead of empty table header
+      const recipientTwoCall = sendEmailMock.mock.calls
+        .map(([opts]) => opts)
+        .find((opts) => opts.to === `batch-two-${process.pid}@example.test`);
+      expect(recipientTwoCall?.html).toContain("don&rsquo;t have any open goals recorded right now");
+      expect(recipientTwoCall?.html).not.toContain(">Timeframe</th>");
+    } finally {
+      await db.delete(goalsTable).where(eq(goalsTable.id, goal.id));
+      await db.delete(agendaItemsTable).where(eq(agendaItemsTable.id, agendaItem.id));
+    }
   });
 });
