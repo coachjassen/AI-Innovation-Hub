@@ -309,6 +309,7 @@ def build_docx():
         ("Login needed to respond", "No", "No"),
         ("Creates an attendee immediately", "No — creates a pending registration", "Yes — attendee is invited directly"),
         ("RSVP page", "Personalised recurring meeting RSVP", "Personalised One-Off RSVP"),
+        ("Pre-meeting reminders", "Branded email with NZ date/time, open goals, agenda preview, and meeting.ics invite", "Reminder email keeps the original RSVP link valid and preserves saved responses"),
         ("Full workspace", "Available after magic-link sign-in", "Not part of the One-Off flow"),
     ]
     for row in rows:
@@ -328,11 +329,12 @@ def build_docx():
     add_docx_image(document, "hub-registration-success.png", width=5.8)
     add_docx_body(document, "What happens next: the submission stays in the Hub’s pending Public Registrations queue. When the Hub is ready, an administrator can promote the person into a meeting and send the meeting invitation.")
 
-    add_docx_heading(document, "3. Hub meeting invitation and attendee workspace", 1)
+    add_docx_heading(document, "3. Hub meeting invitation, reminders, and attendee workspace", 1)
     add_docx_body(document, "Step 4 — Respond to the meeting invitation. Once invited to a recurring meeting, the attendee receives a personalised RSVP link. The response page is still no-login: the secure token in the link identifies the invitee.")
     add_docx_image_grid(document, ["recurring-rsvp.png", "recurring-rsvp-attending.png"])
     add_docx_body(document, "The attendee chooses I’ll be there or Can’t make it. The page saves the response, updates the status banner, and allows the attendee to change their response later using the same link.")
-    add_docx_body(document, "Step 5 — Optional sign-in for the full Hub workspace. The attendee can sign in through the magic-link page to access their recurring Hub workspace, including meetings, goals, suggestions, and invitations.")
+    add_docx_body(document, "Step 5 — Receive pre-meeting reminders and calendar invite. Ahead of an upcoming scheduled session, attendees receive a branded Kinetics Group reminder email showing the formatted New Zealand date, time, and duration, their open goals to review (or a prompt if none are recorded yet), an optional agenda preview, a direct Open Innovation Hubs link, and an attached meeting.ics calendar invite (reusing the meeting’s calendar ID so it updates cleanly without duplicates).")
+    add_docx_body(document, "Step 6 — Optional sign-in for the full Hub workspace. The attendee can sign in through the magic-link page to access their recurring Hub workspace, including meetings, goals, suggestions, and invitations.")
     add_docx_image_grid(document, ["login-page.png", "attendee-goal-dialog.png"])
     add_docx_body(document, "Popup/dialog note: the Create Goal dialog is an authenticated workspace interaction. The public registration and RSVP flows use full-page cards and inline feedback rather than modal popups.")
 
@@ -340,6 +342,7 @@ def build_docx():
     add_docx_body(document, "Step 1 — Open the direct invitation. A One-Off attendee receives a private, personalised link. There is no public Hub registration form and no login requirement.")
     add_docx_image_grid(document, ["one-off-rsvp.png", "one-off-rsvp-attending.png"])
     add_docx_body(document, "Step 2 — Read the invitation and respond. The page shows the event name, date, any invitation message, and the same two RSVP choices. After submitting, the response banner confirms Attending or Not Attending.")
+    add_docx_body(document, "Step 3 — Reminder emails preserve links and responses. If an administrator sends a reminder before the event, the attendee’s original personalised RSVP link stays valid and any previously saved Attending or Not Attending response is preserved.")
     add_docx_body(document, "One-Off boundary: the attendee does not receive an automatic sign-in link. The token-only RSVP page is the intended experience for the event.")
 
     add_docx_heading(document, "5. Mobile experience", 1)
@@ -350,7 +353,8 @@ def build_docx():
     for text in [
         "Hub registration: no popup; inline required-field validation and a dedicated Interest Registered confirmation card.",
         "Recurring RSVP: no popup; selected response state, Saving your response… progress text, and a saved-response banner.",
-        "One-Off RSVP: no popup; selected response state and a saved-response banner.",
+        "One-Off RSVP: no popup; selected response state and a saved-response banner; reminder emails keep existing links and saved responses intact.",
+        "Pre-meeting reminders: branded Kinetics Group HTML email with formatted NZ date/time, open goals or empty-state prompt, optional agenda preview, and an attached meeting.ics calendar invite whenever an upcoming meeting is scheduled.",
         "Magic-link sign-in: no popup; the page changes to a Check your inbox confirmation state.",
         "Authenticated attendee workspace: modal dialogs are used for actions such as Create Goal.",
         "Invalid or expired links: a dedicated unavailable card explains that the link can no longer be used.",
@@ -446,6 +450,7 @@ def comparison_table(styles):
         [Paragraph("Login to respond", styles["table_bold"]), Paragraph("No", styles["table"]), Paragraph("No", styles["table"])],
         [Paragraph("Attendee record", styles["table_bold"]), Paragraph("Pending registration first; promoted later", styles["table"]), Paragraph("Invited attendee record from the start", styles["table"])],
         [Paragraph("RSVP", styles["table_bold"]), Paragraph("Personalised recurring meeting RSVP", styles["table"]), Paragraph("Personalised One-Off RSVP", styles["table"])],
+        [Paragraph("Reminders", styles["table_bold"]), Paragraph("Branded email with NZ date/time, open goals, agenda preview, and meeting.ics invite", styles["table"]), Paragraph("Reminder email keeps the original RSVP link valid and preserves saved responses", styles["table"])],
         [Paragraph("Full workspace", styles["table_bold"]), Paragraph("Available after magic-link sign-in", styles["table"]), Paragraph("Not part of the One-Off flow", styles["table"])],
     ]
     table = Table(data, colWidths=[37 * mm, 68 * mm, 68 * mm], repeatRows=1)
@@ -541,12 +546,13 @@ def build_pdf():
         Paragraph("<b>What happens next:</b> the submission stays in the Hub’s pending Public Registrations queue. When the Hub is ready, an administrator can promote the person into a meeting and send the meeting invitation.", styles["body"]),
         PageBreak(),
 
-        Paragraph("3. Hub meeting invitation and workspace", styles["h1"]),
+        Paragraph("3. Hub meeting invitation, reminders, and workspace", styles["h1"]),
         Paragraph("<b>Step 4 — Respond to the meeting invitation.</b> Once invited to a recurring meeting, the attendee receives a personalised RSVP link. The response page is still no-login: the secure token in the link identifies the invitee.", styles["body"]),
         pdf_image_grid(["recurring-rsvp.png", "recurring-rsvp-attending.png"]),
         Spacer(1, 4 * mm),
         Paragraph("The attendee chooses <b>I’ll be there</b> or <b>Can’t make it</b>. The page saves the response, updates the status banner, and allows the attendee to change their response later using the same link.", styles["body"]),
-        Paragraph("<b>Step 5 — Optional sign-in for the full Hub workspace.</b> The attendee can sign in through the magic-link page to access their recurring Hub workspace, including meetings, goals, suggestions, and invitations.", styles["body"]),
+        Paragraph("<b>Step 5 — Receive pre-meeting reminders and calendar invite.</b> Ahead of an upcoming scheduled session, attendees receive a branded Kinetics Group reminder email showing the formatted New Zealand date, time, and duration, their open goals to review (or a prompt if none are recorded yet), an optional agenda preview, an <b>Open Innovation Hubs</b> button, and an attached <b>meeting.ics</b> calendar invite (reusing the meeting’s calendar ID so it updates cleanly without duplicates).", styles["body"]),
+        Paragraph("<b>Step 6 — Optional sign-in for the full Hub workspace.</b> The attendee can sign in through the magic-link page to access their recurring Hub workspace, including meetings, goals, suggestions, and invitations.", styles["body"]),
         pdf_image_grid(["login-page.png", "attendee-goal-dialog.png"]),
         Spacer(1, 3 * mm),
         callout("<b>Popup/dialog note:</b> the Create Goal dialog is an authenticated workspace interaction. Public registration and RSVP use full-page cards and inline feedback rather than modal popups.", styles, "#f7faf7"),
@@ -557,6 +563,7 @@ def build_pdf():
         pdf_image_grid(["one-off-rsvp.png", "one-off-rsvp-attending.png"]),
         Spacer(1, 4 * mm),
         Paragraph("<b>Step 2 — Read the invitation and respond.</b> The page shows the event name, date, any invitation message, and the same two RSVP choices. After submitting, the response banner confirms Attending or Not Attending.", styles["body"]),
+        Paragraph("<b>Step 3 — Reminder emails preserve links and responses.</b> If an administrator sends a reminder before the event, the attendee’s original personalised RSVP link stays valid and any previously saved Attending or Not Attending response is preserved.", styles["body"]),
         Paragraph("<b>One-Off boundary:</b> the attendee does not receive an automatic sign-in link. The token-only RSVP page is the intended experience for the event.", styles["body"]),
         Spacer(1, 4 * mm),
         Paragraph("5. Mobile experience", styles["h1"]),
@@ -570,7 +577,8 @@ def build_pdf():
             for text in [
                 "Hub registration: no popup; inline required-field validation and a dedicated Interest Registered confirmation card.",
                 "Recurring RSVP: no popup; selected response state, Saving your response… progress text, and a saved-response banner.",
-                "One-Off RSVP: no popup; selected response state and a saved-response banner.",
+                "One-Off RSVP: no popup; selected response state and a saved-response banner; reminder emails keep existing links and saved responses intact.",
+                "Pre-meeting reminders: branded Kinetics Group HTML email with formatted NZ date/time, open goals or empty-state prompt, optional agenda preview, and an attached meeting.ics calendar invite whenever an upcoming meeting is scheduled.",
                 "Magic-link sign-in: no popup; the page changes to a Check your inbox confirmation state.",
                 "Authenticated attendee workspace: modal dialogs are used for actions such as Create Goal.",
                 "Invalid or expired links: a dedicated unavailable card explains that the link can no longer be used.",
