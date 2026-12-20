@@ -330,39 +330,69 @@ export function renderKineticsEmailLayout(opts: KineticsEmailLayoutOptions): str
     : "Sent by Kinetics Group Innovation Hubs.";
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <title>${safeTitle}</title>
+  <!--[if mso]>
+  <noscript>
+    <xml>
+      <o:OfficeDocumentSettings>
+        <o:PixelsPerInch>96</o:PixelsPerInch>
+      </o:OfficeDocumentSettings>
+    </xml>
+  </noscript>
+  <![endif]-->
+  <style>
+    a.kinetics-cta,
+    a.kinetics-cta:link,
+    a.kinetics-cta:visited,
+    a.kinetics-cta:hover,
+    a.kinetics-cta:active {
+      color: #ffffff !important;
+      text-decoration: none !important;
+    }
+  </style>
 </head>
-<body style="margin:0;padding:0;background-color:#f4f7f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2937;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
+<body style="margin:0;padding:0;background-color:#eaf0ec;background-image:linear-gradient(155deg,#e3ece6 0%,#edf3f6 52%,#e5efe9 100%);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2937;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
   ${preheaderHtml}
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f7f5;margin:0;padding:0;width:100%;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eaf0ec" style="background-color:#eaf0ec;background-image:linear-gradient(155deg,#e3ece6 0%,#edf3f6 52%,#e5efe9 100%);margin:0;padding:0;width:100%;">
     <tr>
-      <td align="center" style="padding:28px 16px;">
+      <td align="center" style="padding:32px 16px;">
         <!--[if mso]>
         <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0">
           <tr>
             <td>
         <![endif]-->
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background-color:#ffffff;border:1px solid #dfe6e1;border-radius:8px;overflow:hidden;border-collapse:separate;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:600px;width:100%;background-color:#ffffff;background-color:rgba(255,255,255,0.92);border:1px solid #d5e2da;border-radius:16px;overflow:hidden;border-collapse:separate;box-shadow:0 20px 44px -16px rgba(15,42,26,0.16),0 2px 8px rgba(15,42,26,0.06);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);">
           <tr>
-            <td style="background-color:#84cc16;height:4px;line-height:4px;font-size:4px;">&nbsp;</td>
+            <td bgcolor="#84cc16" style="background-color:#84cc16;background-image:linear-gradient(90deg,#84cc16 0%,#bef264 55%,#4ade80 100%);height:4px;line-height:4px;font-size:4px;">&nbsp;</td>
           </tr>
           <tr>
-            <td style="background-color:#14532d;padding:22px 32px;">
-              <div style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#bef264;line-height:1.4;">Kinetics Group</div>
-              <div style="font-size:20px;font-weight:700;color:#ffffff;line-height:1.3;margin-top:2px;">Innovation Hubs</div>
+            <td bgcolor="#14532d" style="background-color:#14532d;background-image:linear-gradient(135deg,#0d381e 0%,#14532d 55%,#1b6b3a 100%);padding:24px 32px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="padding-bottom:6px;">
+                    <span style="display:inline-block;padding:3px 10px;border-radius:999px;background-color:#1e6639;background-color:rgba(255,255,255,0.12);border:1px solid rgba(190,242,100,0.28);font-size:10px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;color:#d9f99d;line-height:1.4;">Kinetics Group</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="font-size:22px;font-weight:700;letter-spacing:-0.3px;color:#ffffff;line-height:1.25;">
+                    Innovation Hubs
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
           <tr>
-            <td style="padding:28px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#1f2937;">
+            <td style="padding:28px 32px 26px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#1f2937;">
               ${opts.bodyHtml}
             </td>
           </tr>
           <tr>
-            <td style="background-color:#f8faf9;border-top:1px solid #e5eae7;padding:18px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#6b7280;">
+            <td bgcolor="#f4f8f5" style="background-color:#f4f8f5;background-color:rgba(244,248,245,0.85);border-top:1px solid #e2ebe5;padding:16px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#64748b;">
               ${footerText}
             </td>
           </tr>
@@ -418,58 +448,80 @@ export function buildReminderEmail(
       ? ` &middot; ${options.durationMinutes} min`
       : "";
 
+  const spacerRow = (height: number) =>
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="${height}" style="height:${height}px;line-height:${height}px;font-size:1px;">&nbsp;</td></tr></table>`;
+
   const calendarNoteHtml = options.hasCalendarInvite
-    ? `<p style="margin:10px 0 0 0;font-size:13px;line-height:1.5;color:#166534;">A calendar invite (meeting.ics) is attached to this email.</p>`
+    ? `<tr><td style="padding-top:10px;font-size:13px;line-height:1.45;color:#166534;font-weight:500;">A calendar invite (meeting.ics) is attached to this email.</td></tr>`
     : "";
 
   const meetingCardHtml = `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 24px 0;background-color:#f0f7f2;border:1px solid #d7e6dc;border-left:4px solid #186d37;border-radius:6px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f1f8f4" style="width:100%;background-color:#f1f8f4;background-image:linear-gradient(135deg,rgba(240,249,244,0.96) 0%,rgba(235,245,249,0.9) 100%);border:1px solid #cce0d3;border-radius:12px;border-collapse:separate;box-shadow:inset 0 1px 0 rgba(255,255,255,0.9),0 6px 18px -10px rgba(20,83,45,0.18);">
       <tr>
-        <td style="padding:16px 20px;">
-          <div style="font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:#166534;margin-bottom:6px;">Upcoming Meeting</div>
-          <div style="font-size:17px;font-weight:700;color:#111827;line-height:1.35;">${safeCircleName}</div>
-          <div style="font-size:14px;color:#374151;line-height:1.5;margin-top:4px;">${safeFormattedDate}${durationSuffix}</div>
-          ${calendarNoteHtml}
+        <td width="4" bgcolor="#186d37" style="width:4px;background-color:#186d37;background-image:linear-gradient(180deg,#22c55e 0%,#15803d 100%);border-radius:12px 0 0 12px;font-size:1px;line-height:1px;">&nbsp;</td>
+        <td style="padding:18px 20px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr>
+              <td style="font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#15803d;line-height:1.3;padding-bottom:6px;">Upcoming Meeting</td>
+            </tr>
+            <tr>
+              <td style="font-size:18px;font-weight:700;letter-spacing:-0.2px;color:#0f172a;line-height:1.3;padding-bottom:4px;">${safeCircleName}</td>
+            </tr>
+            <tr>
+              <td style="font-size:14px;color:#334155;line-height:1.45;">${safeFormattedDate}${durationSuffix}</td>
+            </tr>
+            ${calendarNoteHtml}
+          </table>
         </td>
       </tr>
     </table>`;
 
   const goalsSectionHtml = openGoals.length > 0
     ? `
-      <h2 style="margin:0 0 10px 0;font-size:15px;font-weight:700;color:#111827;">Your open goals</h2>
-      <p style="margin:0 0 12px 0;font-size:14px;color:#4b5563;">Here are your current open goals to review ahead of the session:</p>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%;margin-bottom:24px;border:1px solid #e5e7eb;border-radius:6px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="font-size:14px;font-weight:700;letter-spacing:-0.1px;color:#0f172a;padding-bottom:4px;">Your open goals</td>
+        </tr>
+        <tr>
+          <td style="font-size:13px;color:#64748b;padding-bottom:12px;line-height:1.5;">Here are your current open goals to review ahead of the session:</td>
+        </tr>
+      </table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#fbfdfb" style="border-collapse:separate;width:100%;background-color:#fbfdfb;background-color:rgba(248,251,249,0.9);border:1px solid #dde7e1;border-radius:12px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,0.95);">
         <thead>
-          <tr style="background-color:#f8faf9;">
-            <th align="left" style="padding:10px 12px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.4px;color:#4b5563;border-bottom:1px solid #e5e7eb;">Timeframe</th>
-            <th align="left" style="padding:10px 12px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.4px;color:#4b5563;border-bottom:1px solid #e5e7eb;">Status</th>
-            <th align="left" style="padding:10px 12px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.4px;color:#4b5563;border-bottom:1px solid #e5e7eb;">Comments</th>
+          <tr bgcolor="#f2f7f4" style="background-color:#f2f7f4;">
+            <th align="left" style="padding:10px 14px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#475569;border-bottom:1px solid #dde7e1;">Timeframe</th>
+            <th align="left" style="padding:10px 14px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#475569;border-bottom:1px solid #dde7e1;">Status</th>
+            <th align="left" style="padding:10px 14px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#475569;border-bottom:1px solid #dde7e1;">Comments</th>
           </tr>
         </thead>
         <tbody>
           ${openGoals
             .map((goal, index) => {
               const badge = getGoalStatusBadgeStyle(goal.status);
-              const borderBottom = index < openGoals.length - 1 ? "border-bottom:1px solid #e5e7eb;" : "";
+              const borderBottom = index < openGoals.length - 1 ? "border-bottom:1px solid #e7efea;" : "";
               const commentsHtml = goal.comments?.trim()
                 ? escapeHtmlWithBreaks(goal.comments.trim())
-                : `<span style="color:#9ca3af;">&mdash;</span>`;
+                : `<span style="color:#94a3b8;">&mdash;</span>`;
               return `<tr>
-                <td valign="top" style="padding:11px 12px;${borderBottom}font-size:14px;font-weight:600;color:#111827;white-space:nowrap;">${escapeHtml(goal.timeframe)}</td>
-                <td valign="top" style="padding:11px 12px;${borderBottom}white-space:nowrap;">
-                  <span style="display:inline-block;padding:2px 9px;font-size:12px;font-weight:600;line-height:1.4;border-radius:999px;background-color:${badge.bg};color:${badge.color};border:1px solid ${badge.border};">${escapeHtml(goal.status)}</span>
+                <td valign="top" style="padding:11px 14px;${borderBottom}font-size:14px;font-weight:600;color:#0f172a;white-space:nowrap;">${escapeHtml(goal.timeframe)}</td>
+                <td valign="top" style="padding:11px 14px;${borderBottom}white-space:nowrap;">
+                  <span style="display:inline-block;padding:2px 10px;font-size:12px;font-weight:600;line-height:1.4;border-radius:999px;background-color:${badge.bg};color:${badge.color};border:1px solid ${badge.border};">${escapeHtml(goal.status)}</span>
                 </td>
-                <td valign="top" style="padding:11px 12px;${borderBottom}font-size:14px;color:#374151;line-height:1.5;">${commentsHtml}</td>
+                <td valign="top" style="padding:11px 14px;${borderBottom}font-size:14px;color:#334155;line-height:1.5;">${commentsHtml}</td>
               </tr>`;
             })
             .join("")}
         </tbody>
       </table>`
     : `
-      <h2 style="margin:0 0 10px 0;font-size:15px;font-weight:700;color:#111827;">Your open goals</h2>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;background-color:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr>
-          <td style="padding:14px 16px;font-size:14px;line-height:1.55;color:#4b5563;">
+          <td style="font-size:14px;font-weight:700;letter-spacing:-0.1px;color:#0f172a;padding-bottom:10px;">Your open goals</td>
+        </tr>
+      </table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f6f9f7" style="width:100%;background-color:#f6f9f7;background-color:rgba(246,249,247,0.88);border:1px solid #dfe8e2;border-radius:12px;border-collapse:separate;box-shadow:inset 0 1px 0 rgba(255,255,255,0.9);">
+        <tr>
+          <td style="padding:16px 18px;font-size:14px;line-height:1.6;color:#475569;">
             You don&rsquo;t have any open goals recorded right now. Before we meet, take a moment to think about what you&rsquo;d like to focus on next &mdash; you can add or update goals anytime in the Hubs app.
           </td>
         </tr>
@@ -477,25 +529,30 @@ export function buildReminderEmail(
 
   const agendaSectionHtml = agenda.length > 0
     ? `
-      <h2 style="margin:0 0 10px 0;font-size:15px;font-weight:700;color:#111827;">Agenda preview</h2>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%;margin-bottom:24px;border:1px solid #e5e7eb;border-radius:6px;">
+      ${spacerRow(22)}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="font-size:14px;font-weight:700;letter-spacing:-0.1px;color:#0f172a;padding-bottom:10px;">Agenda preview</td>
+        </tr>
+      </table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#fbfdfb" style="border-collapse:separate;width:100%;background-color:#fbfdfb;background-color:rgba(248,251,249,0.9);border:1px solid #dde7e1;border-radius:12px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,0.95);">
         <tbody>
           ${agenda
             .map((item, index) => {
-              const borderBottom = index < agenda.length - 1 ? "border-bottom:1px solid #e5e7eb;" : "";
+              const borderBottom = index < agenda.length - 1 ? "border-bottom:1px solid #e7efea;" : "";
               const metaParts: string[] = [];
               if (item.durationMinutes) metaParts.push(`${item.durationMinutes} min`);
               if (item.presenter?.trim()) metaParts.push(escapeHtml(item.presenter.trim()));
               const metaHtml = metaParts.length > 0
-                ? `<div style="font-size:12px;color:#6b7280;margin-top:2px;">${metaParts.join(" &middot; ")}</div>`
+                ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${metaParts.join(" &middot; ")}</div>`
                 : "";
               const descriptionHtml = item.description?.trim()
-                ? `<div style="font-size:13px;color:#4b5563;margin-top:4px;line-height:1.45;">${escapeHtmlWithBreaks(item.description.trim())}</div>`
+                ? `<div style="font-size:13px;color:#475569;margin-top:4px;line-height:1.45;">${escapeHtmlWithBreaks(item.description.trim())}</div>`
                 : "";
               return `<tr>
-                <td valign="top" width="28" style="padding:10px 8px 10px 12px;${borderBottom}font-size:13px;font-weight:700;color:#186d37;">${item.position}.</td>
-                <td valign="top" style="padding:10px 12px 10px 4px;${borderBottom}">
-                  <div style="font-size:14px;font-weight:600;color:#111827;line-height:1.4;">${escapeHtml(item.title)}</div>
+                <td valign="top" width="30" style="padding:11px 8px 11px 14px;${borderBottom}font-size:13px;font-weight:700;color:#15803d;">${item.position}.</td>
+                <td valign="top" style="padding:11px 14px 11px 4px;${borderBottom}">
+                  <div style="font-size:14px;font-weight:600;color:#0f172a;line-height:1.4;">${escapeHtml(item.title)}</div>
                   ${metaHtml}
                   ${descriptionHtml}
                 </td>
@@ -508,23 +565,51 @@ export function buildReminderEmail(
 
   const ctaSectionHtml = safeAppUrl
     ? `
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px 0;">
+      ${spacerRow(24)}
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
         <tr>
-          <td align="center" bgcolor="#186d37" style="border-radius:6px;background-color:#186d37;">
-            <a href="${escapeHtml(safeAppUrl)}" target="_blank" style="display:inline-block;padding:12px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">Open Innovation Hubs</a>
+          <td align="left">
+            <!--[if mso]>
+            <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${escapeHtml(safeAppUrl)}" style="height:44px;v-text-anchor:middle;width:220px;" arcsize="23%" strokecolor="#15803d" fillcolor="#166534">
+              <w:anchorlock/>
+              <center style="color:#ffffff;font-family:'Segoe UI',Arial,sans-serif;font-size:14px;font-weight:bold;">Open Innovation Hubs</center>
+            </v:roundrect>
+            <![endif]-->
+            <!--[if !mso]><!-- -->
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td align="center" bgcolor="#166534" style="border-radius:10px;background-color:#166534;background-image:linear-gradient(135deg,#15803d 0%,#166534 100%);border:1px solid #15803d;box-shadow:0 8px 20px -6px rgba(20,83,45,0.45);">
+                  <a class="kinetics-cta" href="${escapeHtml(safeAppUrl)}" target="_blank" style="display:inline-block;padding:12px 26px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;line-height:1.2;color:#ffffff !important;text-decoration:none !important;white-space:nowrap;border-radius:10px;"><span style="color:#ffffff !important;text-decoration:none !important;">Open Innovation Hubs</span></a>
+                </td>
+              </tr>
+            </table>
+            <!--<![endif]-->
           </td>
         </tr>
       </table>`
     : "";
 
   const bodyHtml = `
-    <p style="margin:0 0 12px 0;">Hi ${safeAttendeeName},</p>
-    <p style="margin:0;">This is a reminder for your upcoming <strong>${safeCircleName}</strong> session.</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr>
+        <td style="font-size:15px;line-height:1.6;color:#0f172a;padding-bottom:8px;">Hi ${safeAttendeeName},</td>
+      </tr>
+      <tr>
+        <td style="font-size:15px;line-height:1.6;color:#334155;">This is a reminder for your upcoming <strong style="color:#0f172a;">${safeCircleName}</strong> session.</td>
+      </tr>
+    </table>
+    ${spacerRow(20)}
     ${meetingCardHtml}
+    ${spacerRow(22)}
     ${goalsSectionHtml}
     ${agendaSectionHtml}
     ${ctaSectionHtml}
-    <p style="margin:0;color:#374151;">See you there!</p>`;
+    ${spacerRow(22)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr>
+        <td style="font-size:15px;line-height:1.6;color:#334155;">See you there!</td>
+      </tr>
+    </table>`;
 
   return renderKineticsEmailLayout({
     title: `Upcoming ${circleName} Meeting Reminder`,
